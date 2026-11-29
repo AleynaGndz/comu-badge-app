@@ -214,7 +214,7 @@ export default function Home() {
     progress: lang === "tr" ? "İlerleme" : "Progress",
     moreNeeded: lang === "tr" ? "rozet daha" : "more badges",
     collectibleCatalog:
-      lang === "tr" ? "Kazanılabilir Üniversite Rozetleri (IPFS)" : "Collectible University Badges (IPFS)",
+      lang === "tr" ? "Kazanılabilir Üniversite Rozetleri" : "Collectible University Badges",
     activeEvents: lang === "tr" ? "Aktif Kampüs Etkinlikleri" : "Active Campus Events",
     joinEvent: lang === "tr" ? "Etkinliğe Katıl / Rozet Al" : "Join Event / Claim Badge",
     clearFilter: lang === "tr" ? "Filtreyi Temizle" : "Clear Filter",
