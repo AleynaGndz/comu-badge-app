@@ -65,9 +65,73 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
   } = useAppSettings();
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [pinnedDropdown, setPinnedDropdown] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [accessDeniedMsg, setAccessDeniedMsg] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
+  const [navVisible, setNavVisible] = useState(true);
+  const lastScrollY = useRef(0);
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleMenuEnter = (key: string) => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    if (pinnedDropdown && pinnedDropdown !== key) {
+      setPinnedDropdown(null);
+    }
+    setOpenDropdown(key);
+  };
+
+  const handleMenuLeave = (key: string) => {
+    if (pinnedDropdown === key) return;
+
+    hoverTimeoutRef.current = setTimeout(() => {
+      setOpenDropdown((prev) => (prev === key ? null : prev));
+    }, 150);
+  };
+
+  const handleMenuClick = (key: string) => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    if (pinnedDropdown === key) {
+      setPinnedDropdown(null);
+      setOpenDropdown(null);
+    } else {
+      setPinnedDropdown(key);
+      setOpenDropdown(key);
+    }
+  };
+
+  useEffect(() => {
+    lastScrollY.current = window.scrollY;
+
+    const handleScroll = () => {
+      const currentScrollY = Math.max(0, window.scrollY);
+
+      if (currentScrollY <= 50 || sidebarOpen || openDropdown) {
+        setNavVisible(true);
+        lastScrollY.current = currentScrollY;
+        return;
+      }
+
+      const diff = currentScrollY - lastScrollY.current;
+
+      if (diff > 8) {
+        setNavVisible(false);
+        lastScrollY.current = currentScrollY;
+      } else if (diff < 0) {
+        setNavVisible(true);
+        lastScrollY.current = currentScrollY;
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [sidebarOpen, openDropdown]);
 
   const role = userProfile?.role || "student";
   const isAdmin = role === "admin";
@@ -77,6 +141,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
     const handleClickOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
         setOpenDropdown(null);
+        setPinnedDropdown(null);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -135,12 +200,13 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
     router.push("/sponsor");
   };
 
-  const toggleMenu = (key: string) => {
-    setOpenDropdown((prev) => (prev === key ? null : key));
+  const closeAllMenus = () => {
+    setOpenDropdown(null);
+    setPinnedDropdown(null);
   };
 
   const scrollToSection = (id: string) => {
-    setOpenDropdown(null);
+    closeAllMenus();
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: "smooth" });
@@ -166,22 +232,24 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
     clubs.length > 0
       ? clubs
       : [
-          { id: "muhendishane", name: lang === "tr" ? "Mühendishane" : "Muhendishane Club" },
-          { id: "yazilim", name: lang === "tr" ? "Yazılım Geliştirme" : "Software Dev Club" },
-          { id: "siber", name: lang === "tr" ? "Siber Güvenlik" : "Cyber Security Club" },
+          { id: "muhendishane", name: lang === "tr" ? "Mühendishane Kulübü" : "Muhendishane Club" },
+          { id: "yazilim", name: lang === "tr" ? "Yazılım Geliştirme Kulübü" : "Software Dev Club" },
+          { id: "siber", name: lang === "tr" ? "Siber Güvenlik Kulübü" : "Cyber Security Club" },
         ];
 
   return (
     <>
       <header
         ref={navRef}
-        className={`sticky top-0 z-50 backdrop-blur-md border-b transition-colors ${
+        className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-md border-b transition-transform duration-300 ${
+          navVisible ? "translate-y-0" : "-translate-y-full"
+        } ${
           theme === "dark"
-            ? "bg-slate-950/75 border-slate-800/80 text-white"
-            : "bg-white/80 border-slate-200 text-slate-900"
+            ? "bg-slate-950/90 border-slate-800/80 text-white"
+            : "bg-white/95 border-slate-200 text-slate-900"
         }`}
       >
-        <div className="w-full px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-3">
+        <div className="w-full px-4 sm:px-6 lg:px-10 h-20 flex items-center justify-between gap-4">
           {/* Sol: 3 Çizgi Menü Butonu + Logo + Ana Navigasyon */}
           <div className="flex items-center gap-2 lg:gap-4">
             <button
@@ -204,195 +272,243 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
               href="/"
               onClick={() => {
                 resetFilters();
-                setOpenDropdown(null);
+                closeAllMenus();
               }}
               className="flex items-center gap-2.5 mr-2 group"
             >
-              <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-extrabold text-xs shadow-md shadow-purple-500/30">
+              <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-extrabold text-sm shadow-md shadow-purple-500/30">
                 UB
               </div>
-              <span className="text-lg font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
+              <span className="text-xl sm:text-2xl font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
                 UniBadge
               </span>
             </Link>
 
             {/* Navigasyon Butonları */}
-            <nav className="hidden md:flex items-center gap-1 text-xs font-semibold">
+            <nav className="hidden md:flex items-center gap-2 text-sm sm:text-[15px] font-semibold">
               <Link
                 href="/"
                 onClick={() => {
                   resetFilters();
-                  setOpenDropdown(null);
+                  closeAllMenus();
                 }}
-                className={`px-3 py-2 rounded-lg transition ${navBtnStyle}`}
+                className={`px-3.5 py-2.5 rounded-lg transition ${navBtnStyle}`}
               >
                 {t.home}
               </Link>
 
               {/* Üniversiteler */}
-              <div className="relative">
+              <div
+                className="relative"
+                onMouseEnter={() => handleMenuEnter("universities")}
+                onMouseLeave={() => handleMenuLeave("universities")}
+              >
                 <button
                   type="button"
-                  onClick={() => toggleMenu("universities")}
-                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                  onClick={() => handleMenuClick("universities")}
+                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
+                    pinnedDropdown === "universities" ? "text-purple-400" : ""
+                  }`}
                 >
                   <span>{t.universities}</span>
-                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                  <ChevronDown
+                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                      openDropdown === "universities" ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
                 {openDropdown === "universities" && (
-                  <div className={`absolute left-0 mt-2 w-64 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedUniversity(null);
-                        setOpenDropdown(null);
-                        router.push("/universities");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${itemHover}`}
-                    >
-                      {t.allUniversities}
-                    </button>
-                    <div className="my-1 border-t border-slate-700/30" />
-                    {UNIVERSITIES.map((uni) => (
+                  <div className="absolute left-0 pt-2 w-72 z-50">
+                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
                       <button
-                        key={uni.id}
                         type="button"
                         onClick={() => {
-                          setSelectedUniversity(uni.id);
-                          setOpenDropdown(null);
-                          router.push(`/universities/${uni.id}`);
+                          setSelectedUniversity(null);
+                          closeAllMenus();
+                          router.push("/universities");
                         }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover} ${
-                          selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
-                        }`}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${itemHover}`}
                       >
-                        {lang === "tr" ? uni.tr : uni.en}
+                        {t.allUniversities}
                       </button>
-                    ))}
+                      <div className="my-1 border-t border-slate-700/30" />
+                      {UNIVERSITIES.map((uni) => (
+                        <button
+                          key={uni.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedUniversity(uni.id);
+                            closeAllMenus();
+                            router.push(`/universities/${uni.id}`);
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover} ${
+                            selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
+                          }`}
+                        >
+                          {lang === "tr" ? uni.tr : uni.en}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
 
               {/* Kulüpler */}
-              <div className="relative">
+              <div
+                className="relative"
+                onMouseEnter={() => handleMenuEnter("clubs")}
+                onMouseLeave={() => handleMenuLeave("clubs")}
+              >
                 <button
                   type="button"
-                  onClick={() => toggleMenu("clubs")}
-                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                  onClick={() => handleMenuClick("clubs")}
+                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
+                    pinnedDropdown === "clubs" ? "text-purple-400" : ""
+                  }`}
                 >
                   <span>{t.clubs}</span>
-                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                  <ChevronDown
+                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                      openDropdown === "clubs" ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
                 {openDropdown === "clubs" && (
-                  <div className={`absolute left-0 mt-2 w-56 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedClubId(null);
-                        scrollToSection("etkinlikler");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${itemHover}`}
-                    >
-                      {t.allClubs}
-                    </button>
-                    <div className="my-1 border-t border-slate-700/30" />
-                    {defaultClubs.map((club) => (
+                  <div className="absolute left-0 pt-2 w-60 z-50">
+                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
                       <button
-                        key={club.id}
                         type="button"
                         onClick={() => {
-                          setSelectedClubId(club.id);
+                          setSelectedClubId(null);
                           scrollToSection("etkinlikler");
                         }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover} ${
-                          selectedClubId === club.id ? "text-purple-400 font-bold" : ""
-                        }`}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${itemHover}`}
                       >
-                        {club.name}
+                        {t.allClubs}
                       </button>
-                    ))}
+                      <div className="my-1 border-t border-slate-700/30" />
+                      {defaultClubs.map((club) => (
+                        <button
+                          key={club.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedClubId(club.id);
+                            scrollToSection("etkinlikler");
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover} ${
+                            selectedClubId === club.id ? "text-purple-400 font-bold" : ""
+                          }`}
+                        >
+                          {club.name}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
 
               {/* Sponsorlar */}
-              <div className="relative">
+              <div
+                className="relative"
+                onMouseEnter={() => handleMenuEnter("sponsors")}
+                onMouseLeave={() => handleMenuLeave("sponsors")}
+              >
                 <button
                   type="button"
-                  onClick={() => toggleMenu("sponsors")}
-                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                  onClick={() => handleMenuClick("sponsors")}
+                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
+                    pinnedDropdown === "sponsors" ? "text-purple-400" : ""
+                  }`}
                 >
                   <span>{t.sponsors}</span>
-                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                  <ChevronDown
+                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                      openDropdown === "sponsors" ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
                 {openDropdown === "sponsors" && (
-                  <div className={`absolute left-0 mt-2 w-52 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSponsorFilter("main");
-                        scrollToSection("sponsorlar");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                    >
-                      {t.mainSponsors}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSponsorFilter("event");
-                        scrollToSection("sponsorlar");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                    >
-                      {t.eventSponsors}
-                    </button>
+                  <div className="absolute left-0 pt-2 w-56 z-50">
+                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSponsorFilter("main");
+                          scrollToSection("sponsorlar");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                      >
+                        {t.mainSponsors}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSponsorFilter("event");
+                          scrollToSection("sponsorlar");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                      >
+                        {t.eventSponsors}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
 
               {/* Rozetler */}
-              <div className="relative">
+              <div
+                className="relative"
+                onMouseEnter={() => handleMenuEnter("badges")}
+                onMouseLeave={() => handleMenuLeave("badges")}
+              >
                 <button
                   type="button"
-                  onClick={() => toggleMenu("badges")}
-                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                  onClick={() => handleMenuClick("badges")}
+                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
+                    pinnedDropdown === "badges" ? "text-purple-400" : ""
+                  }`}
                 >
                   <span>{t.badges}</span>
-                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                  <ChevronDown
+                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                      openDropdown === "badges" ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
                 {openDropdown === "badges" && (
-                  <div className={`absolute left-0 mt-2 w-52 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBadgeFilter("all");
-                        scrollToSection("rozet-katalogu");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                    >
-                      {t.allBadges}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBadgeFilter("collectible");
-                        scrollToSection("rozet-katalogu");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                    >
-                      {t.collectibleBadges}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBadgeFilter("mine");
-                        scrollToSection("koleksiyonum");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                    >
-                      {t.myCollectedBadges}
-                    </button>
+                  <div className="absolute left-0 pt-2 w-56 z-50">
+                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBadgeFilter("all");
+                          scrollToSection("rozet-katalogu");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                      >
+                        {t.allBadges}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBadgeFilter("collectible");
+                          scrollToSection("rozet-katalogu");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                      >
+                        {t.collectibleBadges}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBadgeFilter("mine");
+                          scrollToSection("koleksiyonum");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                      >
+                        {t.myCollectedBadges}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -404,13 +520,13 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
             <button
               type="button"
               onClick={() => setLang(lang === "tr" ? "en" : "tr")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-sm font-bold transition cursor-pointer ${
                 theme === "dark"
                   ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-500"
                   : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
               }`}
             >
-              <Globe className="w-3.5 h-3.5 text-purple-400" />
+              <Globe className="w-4 h-4 text-purple-400" />
               <span>{lang.toUpperCase()}</span>
             </button>
 
@@ -431,14 +547,14 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
             <div className="relative">
               <button
                 type="button"
-                onClick={() => toggleMenu("profile")}
-                className={`w-9 h-9 rounded-full border flex items-center justify-center transition cursor-pointer ${
+                onClick={() => handleMenuClick("profile")}
+                className={`w-10 h-10 rounded-full border flex items-center justify-center transition cursor-pointer ${
                   theme === "dark"
                     ? "bg-slate-900 border-purple-500/40 text-purple-300 hover:bg-purple-500/20"
                     : "bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100"
                 }`}
               >
-                <User className="w-4 h-4" />
+                <User className="w-5 h-5" />
               </button>
 
               {openDropdown === "profile" && (
@@ -497,6 +613,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
           </div>
         </div>
       </header>
+      <div className="h-20" aria-hidden="true" />
 
       {/* Sol Kenar Paneli (Drawer) */}
       {sidebarOpen && (
