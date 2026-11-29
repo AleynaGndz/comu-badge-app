@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, use } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -46,13 +46,15 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
   const [instagram, setInstagram] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
 
-  useEffect(() => {
-    if (!foundClub) return;
+  const detailsSnapshot = JSON.stringify([id, foundClub?.descTr, foundClub?.descEn, override]);
+  const [previousDetails, setPreviousDetails] = useState<string | null>(null);
+  if (foundClub && previousDetails !== detailsSnapshot) {
+    setPreviousDetails(detailsSnapshot);
     setDescTr(override.descTr ?? foundClub.descTr);
     setDescEn(override.descEn ?? foundClub.descEn);
     setAnnouncement(override.announcement ?? "");
     setInstagram(override.instagram ?? "");
-  }, [foundClub, override.descTr, override.descEn, override.announcement, override.instagram]);
+  }
 
   const pageBg = theme === "dark" ? "bg-slate-950 text-white" : "bg-slate-50 text-slate-900";
   const cardBg =

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { User, Building2, BookOpen, CheckCircle2, ArrowRight, Sparkles } from "lucide-react";
 import Navbar from "../../components/Navbar";
@@ -19,13 +19,15 @@ export default function ProfilePage() {
   const [universityId, setUniversityId] = useState("comu");
   const [savedToast, setSavedToast] = useState(false);
 
-  useEffect(() => {
-    if (!loaded) return;
+  const profileSnapshot = JSON.stringify(profilePrefs);
+  const [previousProfile, setPreviousProfile] = useState<string | null>(null);
+  if (loaded && previousProfile !== profileSnapshot) {
+    setPreviousProfile(profileSnapshot);
     setName(profilePrefs.name);
     setDepartment(profilePrefs.department);
     setBio(profilePrefs.bio);
     setUniversityId(profilePrefs.universityId || "comu");
-  }, [loaded, profilePrefs]);
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

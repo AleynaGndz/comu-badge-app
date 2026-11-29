@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Users, Heart, Building2, ArrowRight, Sparkles } from "lucide-react";
@@ -18,9 +18,11 @@ function ClubsContent() {
   const { profilePrefs, followedClubIds, toggleFollowClub, clubOverrides } = useClubSocial();
   const [activeTab, setActiveTab] = useState<"university" | "following">(initialTab);
 
-  useEffect(() => {
-    setActiveTab(searchParams.get("tab") === "following" ? "following" : "university");
-  }, [searchParams]);
+  const [previousTab, setPreviousTab] = useState(initialTab);
+  if (previousTab !== initialTab) {
+    setPreviousTab(initialTab);
+    setActiveTab(initialTab);
+  }
 
   // Öncelik: Navbar/Üniversite seçiminden gelen aktif üniversite, yoksa Profildeki üniversite
   const activeUniId = selectedUniversity || profilePrefs.universityId || "comu";
