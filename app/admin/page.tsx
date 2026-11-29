@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -60,7 +61,11 @@ export default function AdminPage() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [origin, setOrigin] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [badgeCatalog, setBadgeCatalog] = useState<CatalogBadge[]>([]);
@@ -105,25 +110,23 @@ export default function AdminPage() {
     text: string;
   } | null>(null);
 
-  const loadEvents = useCallback(async () => {
-    try {
-      const res = await fetch("/api/events");
-      const data = await res.json();
-      if (data.success && Array.isArray(data.events)) {
-        setEvents(data.events);
-        const drafts: Record<string, string> = {};
-        data.events.forEach((ev: EventItem) => {
-          drafts[ev.id] = ev.badge_key || "";
-        });
-        setEventBadgeDrafts(drafts);
-      }
-    } catch (err) {
-      console.error("Etkinlikler yüklenemedi:", err);
-    }
+  const loadEvents = useCallback(() => {
+    return fetch("/api/events")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.events)) {
+          setEvents(data.events);
+          const drafts: Record<string, string> = {};
+          data.events.forEach((ev: EventItem) => {
+            drafts[ev.id] = ev.badge_key || "";
+          });
+          setEventBadgeDrafts(drafts);
+        }
+      })
+      .catch((err) => console.error("Etkinlikler yüklenemedi:", err));
   }, []);
 
   useEffect(() => {
-    setOrigin(window.location.origin);
     loadEvents();
 
     fetch("/api/badges/catalog")
@@ -139,8 +142,25 @@ export default function AdminPage() {
       .catch(() => {});
   }, [loadEvents]);
 
+  const currentWalletKey = publicKey?.toBase58() ?? null;
+  const [previousWalletKey, setPreviousWalletKey] = useState(currentWalletKey);
+  if (previousWalletKey !== currentWalletKey) {
+    setPreviousWalletKey(currentWalletKey);
+    setUserProfile(null);
+    setClubs([]);
+    setActiveQrEvent(null);
+    setClaimUrl("");
+  }
+  const isAdmin = userProfile?.role === "admin";
+  const [previousIsAdmin, setPreviousIsAdmin] = useState(isAdmin);
+  if (previousIsAdmin !== isAdmin) {
+    setPreviousIsAdmin(isAdmin);
+    if (!isAdmin) setClubs([]);
+  }
+
   // Cüzdan bağlantısı, hesap değişimi ve logout yönetimi
   useEffect(() => {
+    let active = true;
     const currentWallet = publicKey ? publicKey.toBase58() : null;
     const previousWallet = prevWalletRef.current;
     prevWalletRef.current = currentWallet;
@@ -149,6 +169,7 @@ export default function AdminPage() {
       try {
         await fetch("/api/auth/logout", { method: "POST" });
       } catch {}
+      if (!active) return;
       setUserProfile(null);
       setClubs([]);
       setActiveQrEvent(null);
@@ -157,8 +178,7 @@ export default function AdminPage() {
 
     if (!currentWallet) {
       if (previousWallet) logoutSession();
-      else setUserProfile(null);
-      return;
+      return () => { active = false; };
     }
 
     if (previousWallet && previousWallet !== currentWallet) {
@@ -167,6 +187,7 @@ export default function AdminPage() {
       fetch("/api/auth/me")
         .then((res) => res.json())
         .then((data) => {
+          if (!active) return;
           if (data.success && data.user?.wallet_address === currentWallet) {
             setUserProfile(data.user);
           } else if (data.success && data.user) {
@@ -175,20 +196,20 @@ export default function AdminPage() {
             setUserProfile(null);
           }
         })
-        .catch(() => setUserProfile(null));
+        .catch(() => { if (active) setUserProfile(null); });
     }
+    return () => { active = false; };
   }, [publicKey]);
 
   // Admin oturumu açıldığında kulüpleri çek
   useEffect(() => {
-    if (userProfile?.role !== "admin") {
-      setClubs([]);
-      return;
-    }
+    if (userProfile?.role !== "admin") return;
+    let active = true;
 
     fetch("/api/clubs")
       .then((res) => res.json())
       .then((data) => {
+        if (!active) return;
         if (data.success && Array.isArray(data.clubs)) {
           setClubs(data.clubs);
           if (data.clubs.length > 0) {
@@ -197,6 +218,7 @@ export default function AdminPage() {
         }
       })
       .catch(() => {});
+    return () => { active = false; };
   }, [userProfile]);
 
   const handleAdminLogin = async () => {
@@ -335,7 +357,7 @@ export default function AdminPage() {
       const data = await res.json();
 
       if (res.ok && data.success && data.claim_path) {
-        setClaimUrl(`${origin}${data.claim_path}`);
+        setClaimUrl(`${window.location.origin}${data.claim_path}`);
       } else {
         setQrError(data.message || "QR kodu alınamadı.");
       }
@@ -501,7 +523,6 @@ export default function AdminPage() {
 
   const getEventStatusBadge = (eventDateStr: string) => {
     const startMs = new Date(eventDateStr).getTime();
-    const now = Date.now();
     const openMs = startMs - 15 * 60 * 1000;
     const closeMs = startMs + 2 * 60 * 60 * 1000;
 
@@ -526,7 +547,6 @@ export default function AdminPage() {
     );
   };
 
-  const isAdmin = userProfile?.role === "admin";
   const cardSurface = isDark
     ? "bg-slate-900/85 border-slate-800 text-white backdrop-blur-md"
     : "bg-white border-slate-200 text-slate-900 shadow-sm";
@@ -843,7 +863,7 @@ export default function AdminPage() {
                   {badgeImageUrl && (
                     <div className="flex items-center gap-3 p-2.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10">
                       <div className="w-12 h-12 rounded-full bg-slate-900 p-1 flex items-center justify-center overflow-hidden shrink-0">
-                        <img src={badgeImageUrl} alt="Preview" className="w-full h-full object-contain" />
+                        <Image unoptimized width={112} height={112} src={badgeImageUrl} alt="Preview" className="w-full h-full object-contain" />
                       </div>
                       <div className="text-xs">
                         <p className="font-bold">{badgeTrTitle || "TR Ad"} / {badgeEnTitle || "EN Name"}</p>

@@ -34,7 +34,7 @@ function harness(results = [], session = { userId: studentId, walletAddress: add
   const api = loadTs('lib/api.ts', {
     'server-only': {}, '@/lib/auth': { getSession: async () => session }, '@/lib/supabase': { supabase },
   }, { console: { error(...args) { errors.push(args.map(String).join(" ")); } } });
-  const badgeCatalog = loadTs("lib/badge-catalog.ts", {"@/badges.json": JSON.parse(fs.readFileSync("badges.json", "utf8")), "@/lib/api": api});
+  const badgeCatalog = loadTs("lib/badge-catalog.ts", {"server-only": {}, "@/lib/supabase": { supabase }, "@/badges.json": JSON.parse(fs.readFileSync("badges.json", "utf8")), "@/lib/api": api});
   const couponCodes = loadTs("lib/coupon-codes.ts", { "server-only": {} });
   const clubs = loadTs('lib/clubs.ts', { 'server-only': {}, '@/lib/api': api, '@/lib/supabase': { supabase } });
   const load = (file, mocks = {}) => loadTs(file, { 'server-only': {}, '@/lib/api': api,
@@ -141,11 +141,11 @@ test('event creation rejects unknown badges and missing timezone before insertin
     { title: 'Event', event_date: '2030-01-01T12:00:00Z', badge_key: 'unknown' },
     { title: 'Event', event_date: '2030-01-01', badge_key: 'android' },
   ]) {
-    const h = harness([{ data: { id: studentId, role: 'admin' }, error: null }]);
+    const h = harness([{ data: { id: studentId, role: 'admin' }, error: null }, ...(input.badge_key === 'unknown' ? [{ data: null, error: null }] : [])]);
     const catalog = h.load('lib/badge-catalog.ts', { '@/badges.json': { android: 'ipfs://metadata' } });
     const route = h.load('app/api/events/route.ts', { '@/lib/badge-catalog': catalog });
     assert.equal((await route.POST(post(input))).status, 400);
-    assert.equal(h.calls.length, 1);
+    assert.equal(h.calls.length, input.badge_key === 'unknown' ? 2 : 1);
   }
 });
 
@@ -305,4 +305,33 @@ test('sponsor eligibility checks a required badge even with enough unspent credi
     assert.equal(response.status,200);const data=await response.json();
     assert.equal(data.has_required_badge,keys.includes('dev3pack'));assert.equal(data.eligible,keys.includes('dev3pack'));
   }
+});
+
+test('events POST and PATCH accept a persisted custom badge and reject an absent key',async()=>{
+  const admin={data:{id:studentId,wallet_address:address,role:'admin'},error:null};
+  const custom={data:{metadata_uri:'ipfs://bafyCustomMetadata'},error:null};
+  const h=harness([admin,custom,{data:{id:eventId},error:null}]);
+  const events=h.load('app/api/events/route.ts',{'@/lib/clubs':{managedClubs:async()=>[{id:eventId}]}});
+  assert.equal((await events.POST(post({title:'Custom Badge Event',event_date:'2030-01-01T12:00:00Z',badge_key:'ai_summit_2026'}))).status,201);
+  assert.equal(h.calls.at(-1).params.p_badge_key,'ai_summit_2026');
+  const patch=harness([admin,custom,{error:null}]);
+  assert.equal((await patch.load('app/api/events/route.ts').PATCH(post({event_id:eventId,badge_key:'ai_summit_2026'}))).status,200);
+  assert.equal(patch.calls.at(-1).rpc,'assign_event_badge');
+  const missing=harness([admin,{data:null,error:null}]);
+  assert.equal((await missing.load('app/api/events/route.ts').PATCH(post({event_id:eventId,badge_key:'missing_badge'}))).status,400);
+  assert.ok(missing.calls.every(c=>!c.rpc));
+});
+
+test('claim uses persisted custom metadata when queuing the NFT mint job',async()=>{
+  const h=harness([student,
+    {data:{id:eventId,title:'Custom Event',badge_key:'ai_summit_2026'}},
+    {data:{metadata_uri:'ipfs://bafyCustomMetadata'}}, {data:null,error:null},
+    {data:{title:'Custom Event',badge_key:'ai_summit_2026'}},
+    {data:{metadata_uri:'ipfs://bafyCustomMetadata'}}, {error:null}, {data:{id:'job'}}]);
+  const route=h.load('app/api/claim/route.ts',{
+    '@/lib/attendance':{recordAttendance:async()=>({attendance:{id:'attendance'}})},
+    '@/lib/claim':{processMint:async()=>({status:202,data:{processing:true}})},
+  });
+  assert.equal((await route.POST(post({event_id:eventId,qr_token:'qr'}))).status,202);
+  assert.equal(h.calls.find(c=>c.table==='badge_mint_jobs').operations.find(op=>op[0]==='upsert')[1].metadata_uri,'ipfs://bafyCustomMetadata');
 });

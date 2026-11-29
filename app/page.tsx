@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useWallet } from "@solana/wallet-adapter-react";
 import {
   Calendar,
@@ -134,7 +135,7 @@ function IpfsBadgeImage({ uri, alt, isDark }: { uri: string; alt: string; isDark
           : "rounded-full bg-slate-900 p-2 shadow-md ring-2 ring-purple-200"
       }`}
     >
-      <img
+      <Image unoptimized width={112} height={112}
         src={`/api/badge-image?uri=${encodeURIComponent(uri)}`}
         alt={alt}
         onError={() => setFailed(true)}
@@ -250,7 +251,26 @@ export default function Home() {
       .catch(() => {});
   }, []);
 
+  const walletKey = publicKey?.toBase58() ?? null;
+  const [previousWalletKey, setPreviousWalletKey] = useState(walletKey);
+  if (previousWalletKey !== walletKey) {
+    setPreviousWalletKey(walletKey);
+    setUserProfile(null);
+    setMyCoupons([]);
+    setServerBalance(null);
+    setMyBadges([]);
+  }
+  const [previousProfile, setPreviousProfile] = useState(userProfile);
+  if (previousProfile !== userProfile) {
+    setPreviousProfile(userProfile);
+    if (!userProfile) {
+      setMyCoupons([]);
+      setServerBalance(null);
+    }
+  }
+
   useEffect(() => {
+    let active = true;
     const currentWallet = publicKey ? publicKey.toBase58() : null;
     const previousWallet = prevWalletRef.current;
     prevWalletRef.current = currentWallet;
@@ -259,6 +279,7 @@ export default function Home() {
       try {
         await fetch("/api/auth/logout", { method: "POST" });
       } catch {}
+      if (!active) return;
       setUserProfile(null);
       setMyCoupons([]);
       setServerBalance(null);
@@ -266,13 +287,7 @@ export default function Home() {
 
     if (!currentWallet) {
       if (previousWallet) logoutServerSession();
-      else {
-        setUserProfile(null);
-        setMyCoupons([]);
-        setServerBalance(null);
-      }
-      setMyBadges([]);
-      return;
+      return () => { active = false; };
     }
 
     if (previousWallet && previousWallet !== currentWallet) {
@@ -281,6 +296,7 @@ export default function Home() {
       fetch("/api/auth/me")
         .then((res) => res.json())
         .then((data) => {
+          if (!active) return;
           if (data.success && data.user?.wallet_address === currentWallet) {
             setUserProfile(data.user);
             setNameInput(data.user.name || "");
@@ -290,31 +306,31 @@ export default function Home() {
             setUserProfile(null);
           }
         })
-        .catch(() => setUserProfile(null));
+        .catch(() => { if (active) setUserProfile(null); });
     }
 
     fetch(`/api/badges?wallet=${encodeURIComponent(currentWallet)}`)
       .then((res) => res.json())
       .then((data) => {
+        if (!active) return;
         if (data.success && Array.isArray(data.badges)) {
           setMyBadges(data.badges);
         } else {
           setMyBadges([]);
         }
       })
-      .catch(() => setMyBadges([]));
+      .catch(() => { if (active) setMyBadges([]); });
+    return () => { active = false; };
   }, [publicKey]);
 
   useEffect(() => {
-    if (!userProfile) {
-      setMyCoupons([]);
-      setServerBalance(null);
-      return;
-    }
+    if (!userProfile) return;
+    let active = true;
 
     fetch("/api/coupons")
       .then((res) => res.json())
       .then((data) => {
+        if (!active) return;
         if (data.success && Array.isArray(data.coupons)) {
           setMyCoupons(data.coupons);
         }
@@ -331,11 +347,13 @@ export default function Home() {
     fetch("/api/rewards?eligibility=true")
       .then((res) => res.json())
       .then((data) => {
+        if (!active) return;
         if (data.success && Array.isArray(data.rewards)) {
           setRewards(data.rewards);
         }
       })
       .catch(() => {});
+    return () => { active = false; };
   }, [userProfile]);
 
   const handleWalletLogin = async () => {
@@ -751,7 +769,7 @@ export default function Home() {
         isDark ? "" : "rounded-full bg-slate-900 p-2 shadow-md ring-2 ring-purple-200"
       }`}
     >
-      <img
+      <Image unoptimized width={112} height={112}
         src={b.imageUrl.startsWith("ipfs://") ? `/api/badge-image?uri=${encodeURIComponent(b.imageUrl)}` : b.imageUrl}
         alt={lang === "tr" ? b.trTitle : b.enTitle}
         className="w-full h-full object-contain"

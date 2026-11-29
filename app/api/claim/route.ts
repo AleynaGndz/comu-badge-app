@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     if (eventError) throw eventError;
     if (!event) throw new ApiError("Event not found", 404);
     if (!event.badge_key) throw new ApiError("Event badge has not been configured", 409);
-    metadataForBadge(event.badge_key);
+    await metadataForBadge(event.badge_key);
 
     const { data: existing, error: attendanceError } = await supabase.from("attendance")
       .select("id, mint_status, tx_signature, nft_asset_id").eq("user_id", user.id).eq("event_id", eventId).maybeSingle();
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     const { data: currentEvent, error: currentError } = await supabase.from("events")
       .select("title, badge_key").eq("id", eventId).single();
     if (currentError) throw currentError;
-    const metadataUri = metadataForBadge(currentEvent.badge_key);
+    const metadataUri = await metadataForBadge(currentEvent.badge_key);
     if (existing && (existing.mint_status !== "pending" || existing.tx_signature || existing.nft_asset_id)) {
       const { data: knownJob, error: knownError } = await supabase.from("badge_mint_jobs")
         .select("*").eq("attendance_id", existing.id).maybeSingle();

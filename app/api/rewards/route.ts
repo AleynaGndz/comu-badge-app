@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       throw new ApiError("Invalid reward details", 400);
     }
     const requiredBadgeKey = input.required_badge_key ?? null;
-    if (requiredBadgeKey !== null) metadataForBadge(requiredBadgeKey);
+    if (requiredBadgeKey !== null) await metadataForBadge(requiredBadgeKey);
     let expiresAt: string | null = null;
     if (input.expires_at != null) {
       if (typeof input.expires_at !== "string" || !/(Z|[+-]\d{2}:\d{2})$/.test(input.expires_at) ||
