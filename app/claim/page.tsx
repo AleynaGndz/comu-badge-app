@@ -8,6 +8,8 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL, Transaction } from "@solana/web3.js";
 import { Html5Qrcode } from "html5-qrcode";
 import { startScannerSession } from "@/lib/qr-scanner";
+import badgesCatalog from "../../badges.json";
+import { useAppSettings } from "../../context/AppSettingsContext";
 import {
   Award,
   CheckCircle2,
@@ -35,6 +37,7 @@ interface EventDetail {
   description?: string;
   event_date: string;
   deposit_lamports?: number;
+  badge_key?: string | null;
 }
 
 interface DepositRecord {
@@ -57,9 +60,10 @@ interface SolPayoutRecord {
 function ClaimContent() {
   const searchParams = useSearchParams();
   const eventId = searchParams.get("event") || "";
-  const paramEventName = searchParams.get("name") || "ÇOMÜ Topluluk Etkinliği";
+  const paramEventName = searchParams.get("name") || "UniBadge Topluluk Etkinliği";
   const urlToken = searchParams.get("token") || "";
 
+  const { customBadges } = useAppSettings();
   const { publicKey, signTransaction } = useWallet();
   const walletAddress = publicKey ? publicKey.toBase58() : "";
 
@@ -69,11 +73,11 @@ function ClaimContent() {
   const balanceRequestRef = useRef(0);
 
   const [eventDetail, setEventDetail] = useState<EventDetail | null>(null);
+  const [catalogMap, setCatalogMap] = useState<Record<string, string>>(badgesCatalog);
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
 
-  // Gerçek depozito & ödeme durumları
   const [deposit, setDeposit] = useState<DepositRecord | null>(null);
   const [payouts, setPayouts] = useState<SolPayoutRecord[]>([]);
   const [rsvpLoading, setRsvpLoading] = useState(false);
@@ -87,6 +91,7 @@ function ClaimContent() {
   const [claiming, setClaiming] = useState(false);
   const [processingChain, setProcessingChain] = useState(false);
   const [claimed, setClaimed] = useState(false);
+  const [badgeImgError, setBadgeImgError] = useState(false);
   const [txSignature, setTxSignature] = useState<string | null>(null);
   const [assetId, setAssetId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -113,6 +118,25 @@ function ClaimContent() {
   }, []);
 
   useEffect(() => {
+    fetch("/api/badges/catalog")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.badges)) {
+          setCatalogMap((prev) => {
+            const next = { ...prev };
+            data.badges.forEach((b: { badge_key: string; metadata_uri?: string }) => {
+              if (b.badge_key && b.metadata_uri && !next[b.badge_key]) {
+                next[b.badge_key] = b.metadata_uri;
+              }
+            });
+            return next;
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (!eventId) return;
 
     fetch("/api/events")
@@ -132,7 +156,10 @@ function ClaimContent() {
     const requestId = ++balanceRequestRef.current;
     setSolBalance(null);
     setBalanceError(null);
-    if (!walletAddress) { setBalanceLoading(false); return; }
+    if (!walletAddress) {
+      setBalanceLoading(false);
+      return;
+    }
     setBalanceLoading(true);
     fetch(`/api/wallet/balance?wallet=${encodeURIComponent(walletAddress)}`)
       .then(async (response) => {
@@ -140,22 +167,29 @@ function ClaimContent() {
         if (!response.ok || !Number.isSafeInteger(data.lamports) || data.lamports < 0) {
           throw new Error(data.message || "Bakiye alınamadı. Tekrar deneyin.");
         }
-        if (isMountedRef.current && requestId === balanceRequestRef.current) setSolBalance(data.lamports / LAMPORTS_PER_SOL);
+        if (isMountedRef.current && requestId === balanceRequestRef.current) {
+          setSolBalance(data.lamports / LAMPORTS_PER_SOL);
+        }
       })
       .catch((error) => {
-        if (isMountedRef.current && requestId === balanceRequestRef.current) setBalanceError(error.message || "Bakiye alınamadı.");
+        if (isMountedRef.current && requestId === balanceRequestRef.current) {
+          setBalanceError(error.message || "Bakiye alınamadı.");
+        }
       })
       .finally(() => {
-        if (isMountedRef.current && requestId === balanceRequestRef.current) setBalanceLoading(false);
+        if (isMountedRef.current && requestId === balanceRequestRef.current) {
+          setBalanceLoading(false);
+        }
       });
   }, [walletAddress]);
 
   useEffect(() => {
     refreshBalance();
-    return () => { balanceRequestRef.current++; };
+    return () => {
+      balanceRequestRef.current++;
+    };
   }, [refreshBalance]);
 
-  // Sunucudan depozito ve iade/bonus durumunu çek
   const fetchRsvpStatus = useCallback(async () => {
     if (!eventId || !walletAddress) return;
     const requestId = paymentRequestRef.current;
@@ -172,9 +206,16 @@ function ClaimContent() {
       if (data.deposit !== undefined) setDeposit(data.deposit);
       if (Array.isArray(data.payouts)) setPayouts(data.payouts);
 
-      const pendingRefund = data.payouts?.find((p: SolPayoutRecord) => p.kind === "refund" && ["pending", "preparing", "prepared", "submitted"].includes(p.state));
+      const pendingRefund = data.payouts?.find(
+        (p: SolPayoutRecord) =>
+          p.kind === "refund" && ["pending", "preparing", "prepared", "submitted"].includes(p.state)
+      );
       if (pendingRefund) {
-        await fetch("/api/rsvp/refund", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event_id: eventId }) });
+        await fetch("/api/rsvp/refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ event_id: eventId }),
+        });
         if (!isMountedRef.current || paymentRequestRef.current !== requestId) return;
       }
       if (res.status === 202 || data.processing || pendingRefund) {
@@ -255,7 +296,17 @@ function ClaimContent() {
   const refundPayout = payouts.find((p) => p.kind === "refund");
   const bonusPayout = payouts.find((p) => p.kind === "bonus");
 
-  // Gerçek 0.5 SOL depozito ödeme akışı (Phantom imzası + /api/rsvp/confirm)
+  // Etkinliğin rozet görselini çözümle
+  // Etkinliğin rozet görselini çözümle
+  const eventBadgeKey = eventDetail?.badge_key || "";
+  const customBadgeMatch = customBadges.find((b) => b.key === eventBadgeKey);
+  const rawBadgeUri = customBadgeMatch?.imageUrl || (eventBadgeKey ? catalogMap[eventBadgeKey] : "");
+  const resolvedBadgeImgSrc = rawBadgeUri
+    ? rawBadgeUri.startsWith("data:")
+      ? rawBadgeUri
+      : `/api/badge-image?uri=${encodeURIComponent(rawBadgeUri)}`
+    : null;
+
   const handleRegisterStake = async () => {
     if (!walletAddress || !eventId) return;
     if (!signTransaction) {
@@ -268,7 +319,6 @@ function ClaimContent() {
     setErrorMsg(null);
 
     try {
-      // 1. Sunucudan depozito niyeti ve hazır SOL transfer işlemini al
       const prepRes = await fetch("/api/rsvp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -285,7 +335,6 @@ function ClaimContent() {
         setDeposit(prepData.deposit);
       }
 
-      // Zaten onaylıysa işlemi bitir
       if (prepData.deposit?.state === "confirmed") {
         await fetchRsvpStatus();
         return;
@@ -296,14 +345,12 @@ function ClaimContent() {
         return;
       }
 
-      // 2. Base64 işlemi çöz ve Phantom ile imzala
       const rawBytes = Uint8Array.from(atob(prepData.transaction), (c) => c.charCodeAt(0));
       const tx = Transaction.from(rawBytes);
       const signedTx = await signTransaction(tx);
       if (paymentRequestRef.current !== requestId) return;
       const signedBase64 = signedTx.serialize({ requireAllSignatures: false }).toString("base64");
 
-      // 3. İmzalı işlemi sunucuya gönder ve onayla
       const confirmRes = await fetch("/api/rsvp/confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -389,7 +436,6 @@ function ClaimContent() {
           setTxSignature(data.txSignature || null);
           setAssetId(data.assetId || null);
           setClaimed(true);
-          // İade ve bakiye durumunu güncelle
           fetchRsvpStatus();
           refreshBalance();
           return;
@@ -459,51 +505,50 @@ function ClaimContent() {
     const session = startScannerSession(
       container,
       () => new Html5Qrcode(scannerId),
-      scanner => scanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          if (isProcessingQrRef.current || isCancelled) return;
+      (scanner) =>
+        scanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            if (isProcessingQrRef.current || isCancelled) return;
 
-          try {
-            const parsed = new URL(decodedText, window.location.origin);
-            const isSameOrigin = parsed.origin === window.location.origin;
-            const isClaimPath = parsed.pathname === "/claim";
-            const scannedEventId = parsed.searchParams.get("event");
-            const scannedToken = parsed.searchParams.get("token");
+            try {
+              const parsed = new URL(decodedText, window.location.origin);
+              const isSameOrigin = parsed.origin === window.location.origin;
+              const isClaimPath = parsed.pathname === "/claim";
+              const scannedEventId = parsed.searchParams.get("event");
+              const scannedToken = parsed.searchParams.get("token");
 
-            if (isSameOrigin && isClaimPath && scannedEventId === eventId && scannedToken) {
-              isProcessingQrRef.current = true;
-              setScanError(null);
-              setActiveToken(scannedToken);
+              if (isSameOrigin && isClaimPath && scannedEventId === eventId && scannedToken) {
+                isProcessingQrRef.current = true;
+                setScanError(null);
+                setActiveToken(scannedToken);
 
-              session.stop()
-                .finally(() => {
+                session.stop().finally(() => {
                   if (isCancelled) return;
                   setShowScanner(false);
                   submitClaim(scannedToken, false);
                 });
-              return;
-            }
+                return;
+              }
 
-            if (isSameOrigin && isClaimPath && scannedEventId && scannedEventId !== eventId) {
-              setScanError("Bu QR kod başka bir etkinliğe ait! Lütfen bu etkinliğin QR kodunu okutun.");
-              return;
-            }
-          } catch {}
+              if (isSameOrigin && isClaimPath && scannedEventId && scannedEventId !== eventId) {
+                setScanError("Bu QR kod başka bir etkinliğe ait! Lütfen bu etkinliğin QR kodunu okutun.");
+                return;
+              }
+            } catch {}
 
-          setScanError("Geçersiz QR kod! Lütfen etkinlik alanındaki ÇOMÜ Badge QR kodunu okutun.");
-        },
-        () => {}
-      )
+            setScanError("Geçersiz QR kod! Lütfen etkinlik alanındaki UniBadge QR kodunu okutun.");
+          },
+          () => {}
+        )
     );
-    session.ready
-      .catch((err) => {
-        if (!isCancelled) {
-          console.error("Kamera başlatılamadı:", err);
-          setCameraError("Kameraya erişilemedi. Lütfen tarayıcı kamera izinlerini kontrol edin.");
-        }
-      });
+    session.ready.catch((err) => {
+      if (!isCancelled) {
+        console.error("Kamera başlatılamadı:", err);
+        setCameraError("Kameraya erişilemedi. Lütfen tarayıcı kamera izinlerini kontrol edin.");
+      }
+    });
 
     return () => {
       isCancelled = true;
@@ -526,9 +571,23 @@ function ClaimContent() {
           </Link>
         </div>
 
-        <div className="w-16 h-16 bg-purple-500/20 text-purple-400 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Award className="w-8 h-8" />
-        </div>
+        {/* Üst Rozet Alanı: QR okutulana kadar standart ikon, QR okutulduktan sonra ilgili etkinliğin gerçek rozeti */}
+        {claimed && resolvedBadgeImgSrc && !badgeImgError ? (
+          <div className="w-28 h-28 mx-auto mb-4 rounded-full bg-slate-950 border-2 border-emerald-400/70 p-2 flex items-center justify-center shadow-lg shadow-emerald-500/20 overflow-hidden transition-all duration-500">
+            <img
+              src={resolvedBadgeImgSrc}
+              alt={displayTitle}
+              onError={() => setBadgeImgError(true)}
+              className={`w-full h-full object-contain mix-blend-lighten ${
+                eventBadgeKey.toLowerCase().includes("dev3pack") ? "scale-125" : "scale-100"
+              }`}
+            />
+          </div>
+        ) : (
+          <div className="w-16 h-16 bg-purple-500/20 text-purple-400 rounded-full flex items-center justify-center mx-auto mb-4 transition-all">
+            <Award className="w-8 h-8" />
+          </div>
+        )}
 
         <span className="text-xs uppercase tracking-wider text-purple-400 font-semibold">
           Etkinlik Katılımı & Rozet (cNFT)
@@ -546,58 +605,60 @@ function ClaimContent() {
         )}
 
         <p className="text-slate-400 text-sm mb-6">
-          {needsDeposit ? `Etkinliğe ${requiredSol} SOL depozito ile kaydol. QR katılımı doğrulandığında tam iaden başlatılır ve rozetin hazırlanır.` : "Bu etkinlik depozitosuzdur. QR ile katılımını doğrulayıp rozetini alabilirsin."}
+          {needsDeposit
+            ? `Etkinliğe ${requiredSol} SOL depozito ile kaydol. QR katılımı doğrulandığında tam iaden başlatılır ve rozetin hazırlanır.`
+            : "Bu etkinlik depozitosuzdur. Katılımını QR ile doğrulayıp rozetini alabilirsin."}
         </p>
 
         {/* Stake-to-Attend Bilgi Kutusu */}
-        {needsDeposit && <div className="mb-6 p-4 bg-slate-950/70 border border-slate-800 rounded-xl text-left space-y-2 text-xs text-slate-300">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-purple-300 font-semibold">
-              <Coins className="w-4 h-4 shrink-0" />
-              <span>{requiredSol} SOL Katılım Depozitosu</span>
+        {needsDeposit && (
+          <div className="mb-6 p-4 bg-slate-950/70 border border-slate-800 rounded-xl text-left space-y-2 text-xs text-slate-300">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-purple-300 font-semibold">
+                <Coins className="w-4 h-4 shrink-0" />
+                <span>{requiredSol} SOL Katılım Depozitosu</span>
+              </div>
+              {publicKey && (
+                <span
+                  className={`text-[11px] font-mono px-2 py-0.5 rounded ${
+                    hasEnoughSol || isDepositConfirmed
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-red-500/15 text-red-300"
+                  }`}
+                >
+                  {balanceLoading
+                    ? "Bakiye ölçülüyor..."
+                    : solBalance === null
+                    ? "Bakiye alınamadı"
+                    : `Bakiye: ${solBalance.toFixed(4)} SOL`}
+                </span>
+              )}
             </div>
-            {publicKey && (
-              <span
-                className={`text-[11px] font-mono px-2 py-0.5 rounded ${
-                  hasEnoughSol || isDepositConfirmed
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-red-500/15 text-red-300"
-                }`}
-              >
-                {balanceLoading
-                  ? "Bakiye ölçülüyor..."
-                  : solBalance === null ? "Bakiye alınamadı" : `Bakiye: ${solBalance.toFixed(4)} SOL`}
+            <p className="text-slate-400">
+              Etkinliğe katılıp QR okuttuğunda <strong>{requiredSol} SOL</strong> cüzdanına iade edilir ve cNFT rozetini kazanırsın.
+            </p>
+            <div className="flex items-start gap-2 text-emerald-300/90 pt-1">
+              <Users className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Kayıt olup gelmeyenlerin depozitoları, etkinliğe katılanlar arasında <strong>eşit olarak paylaştırılır</strong>.
               </span>
-            )}
+            </div>
+            <p className="text-[11px] text-slate-500 pt-1">
+              Gönderim, iade ve dağıtım ağ ücretlerini proje cüzdanı karşılar; öğrenciden yalnızca depozito çıkar.
+            </p>
           </div>
-          <p className="text-slate-400">
-            Etkinliğe katılıp QR okuttuğunda <strong>{requiredSol} SOL</strong> cüzdanına iade edilir ve cNFT rozetini kazanırsın.
-          </p>
-          <div className="flex items-start gap-2 text-emerald-300/90 pt-1">
-            <Users className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              Kayıt olup gelmeyenlerin depozitoları, etkinliğe katılanlar arasında <strong>eşit olarak paylaştırılır</strong>.
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 pt-1">
-            Gönderim, iade ve dağıtım ağ ücretlerini proje cüzdanı karşılar; öğrenciden yalnızca depozito çıkar.
-          </p>
-        </div>}
+        )}
 
         {/* Kazanılan Ek No-Show Payı Kartı (Varsa) */}
         {bonusPayout && (
           <div className="mb-5 p-4 bg-amber-950/40 border border-amber-500/40 rounded-xl text-left space-y-1.5 text-xs">
             <div className="flex items-center justify-between text-amber-300 font-semibold">
               <span>🎉 Gelmeyenlerin Havuzundan Ek Kazanç</span>
-              <span className="font-mono">
-                +{(bonusPayout.lamports / LAMPORTS_PER_SOL).toFixed(4)} SOL
-              </span>
+              <span className="font-mono">+{(bonusPayout.lamports / LAMPORTS_PER_SOL).toFixed(4)} SOL</span>
             </div>
             <p className="text-amber-200/80">
               Durum:{" "}
-              <strong>
-                {bonusPayout.state === "confirmed" ? "Cüzdanına Aktarıldı" : "Blokzincir Onayı Bekliyor"}
-              </strong>
+              <strong>{bonusPayout.state === "confirmed" ? "Cüzdanına Aktarıldı" : "Blokzincir Onayı Bekliyor"}</strong>
             </p>
             {bonusPayout.tx_signature && (
               <a
@@ -634,20 +695,18 @@ function ClaimContent() {
           <div className="space-y-4">
             <div className="p-5 bg-green-950/60 border border-green-500/40 rounded-xl space-y-2.5">
               <CheckCircle2 className="w-10 h-10 text-green-400 mx-auto" />
-              <h2 className="font-bold text-green-400 text-base">
-                Katılım Onaylandı & cNFT Rozet Kazanıldı!
-              </h2>
+              <h2 className="font-bold text-green-400 text-base">Katılım Onaylandı & cNFT Rozet Kazanıldı!</h2>
               <p className="text-xs text-slate-300">
-                {needsDeposit ? `cNFT rozetin Solana Devnet üzerinde basıldı ve ${requiredSol} SOL depozito iade sürecin başlatıldı.` : "cNFT rozetin Solana Devnet üzerinde basıldı."}
+                {needsDeposit
+                  ? `cNFT rozetin Solana Devnet üzerinde basıldı ve ${requiredSol} SOL depozito iade sürecin başlatıldı.`
+                  : "cNFT rozetin Solana Devnet üzerinde basıldı."}
               </p>
 
               {refundPayout && (
                 <div className="p-2.5 bg-slate-950/60 border border-emerald-500/30 rounded-lg text-xs text-emerald-300 space-y-1">
                   <div>
                     Depozito İadesi ({(refundPayout.lamports / LAMPORTS_PER_SOL).toFixed(2)} SOL):{" "}
-                    <strong>
-                      {refundPayout.state === "confirmed" ? "Cüzdanına İade Edildi" : "Onaylanıyor..."}
-                    </strong>
+                    <strong>{refundPayout.state === "confirmed" ? "Cüzdanına İade Edildi" : "Onaylanıyor..."}</strong>
                   </div>
                   {refundPayout.tx_signature && (
                     <a
@@ -663,11 +722,7 @@ function ClaimContent() {
                 </div>
               )}
 
-              {assetId && (
-                <p className="text-[11px] font-mono text-green-300/80 break-all">
-                  Asset ID: {assetId}
-                </p>
-              )}
+              {assetId && <p className="text-[11px] font-mono text-green-300/80 break-all">Asset ID: {assetId}</p>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -739,7 +794,9 @@ function ClaimContent() {
                 {!balanceLoading && balanceError && (
                   <div className="p-3 text-amber-200 text-sm">
                     {balanceError}
-                    <button type="button" onClick={refreshBalance} className="ml-2 underline">Bakiyeyi tekrar sorgula</button>
+                    <button type="button" onClick={refreshBalance} className="ml-2 underline">
+                      Bakiyeyi tekrar sorgula
+                    </button>
                   </div>
                 )}
                 {!balanceLoading && solBalance !== null && !hasEnoughSol && !rsvpProcessing && (
@@ -753,13 +810,7 @@ function ClaimContent() {
 
                 <button
                   onClick={handleRegisterStake}
-                  disabled={
-                    rsvpLoading ||
-                    rsvpProcessing ||
-                    balanceLoading ||
-                    !hasEnoughSol ||
-                    isAfterWindow
-                  }
+                  disabled={rsvpLoading || rsvpProcessing || balanceLoading || !hasEnoughSol || isAfterWindow}
                   className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
                 >
                   {rsvpLoading || rsvpProcessing || balanceLoading ? (
@@ -786,7 +837,11 @@ function ClaimContent() {
                 <div className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 space-y-1">
                   <div className="flex items-center justify-center gap-2 font-medium">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>{needsDeposit ? `Etkinliğe kayıtlısın (${requiredSol} SOL depozito onaylandı)` : "Bu etkinlik için depozito gerekmiyor"}</span>
+                    <span>
+                      {needsDeposit
+                        ? `Etkinliğe kayıtlısın (${requiredSol} SOL depozito onaylandı)`
+                        : "Bu etkinlik için depozito gerekmiyor"}
+                    </span>
                   </div>
                   {deposit?.payment_signature && (
                     <a
@@ -874,7 +929,11 @@ function ClaimContent() {
                     ) : (
                       <>
                         <Camera className="w-5 h-5" />
-                        <span>{needsDeposit ? `Rozetimi Al & ${requiredSol} SOL İadeyi Başlat (QR Okut)` : "Rozetimi Al (QR Okut)"}</span>
+                        <span>
+                          {needsDeposit
+                            ? `Rozetimi Al & ${requiredSol} SOL İadeyi Başlat (QR Okut)`
+                            : "Rozetimi Al (QR Okut)"}
+                        </span>
                       </>
                     )}
                   </button>
