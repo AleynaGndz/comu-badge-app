@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import WalletContextProvider from "./WalletContextProvider";
+import { AppSettingsProvider } from "../context/AppSettingsContext";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "ÇOMÜ Kampüs Rozet & Ödül Sistemi",
-  description: "Solana cNFT Tabanlı Etkinlik Katılım ve Sponsorluk Platformu",
+  title: "UniBadge — Kampüs Rozet & Ödül Platformu",
+  description: "Solana cNFT Tabanlı Üniversite Etkinlik Katılım ve Sponsorluk Platformu",
 };
 
 export default function RootLayout({
@@ -16,9 +17,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="tr">
+    <html lang="tr" className="dark">
       <body className={inter.className}>
-        <WalletContextProvider>{children}</WalletContextProvider>
+        <AppSettingsProvider>
+          <WalletContextProvider>{children}</WalletContextProvider>
+        </AppSettingsProvider>
       </body>
     </html>
   );
