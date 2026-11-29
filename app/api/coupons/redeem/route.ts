@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { normalizeCouponCode } from "@/lib/coupon-codes";
 import { apiError, ApiError, body, json, requireUser } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
@@ -5,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 export async function POST(request: Request) {
   try {
     const sponsor = await requireUser("sponsor");
+    await enforceRateLimit("coupon_redeem", sponsor.id);
     const input = await body(request);
     const code = normalizeCouponCode(input.code);
     if (!code) {

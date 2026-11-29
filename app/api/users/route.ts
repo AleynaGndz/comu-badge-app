@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { body, apiError } from "@/lib/api";
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
@@ -40,6 +41,8 @@ export async function POST(request: Request) {
                 { status: 400 }
             );
         }
+
+        await enforceRateLimit("login_verify", wallet_address);
 
         const message =
             `CampusPass Login\nWallet: ${wallet_address}\nNonce: ${nonce}`;

@@ -659,3 +659,33 @@ Run with `node --test tests/background-queue.test.mjs
 transaction processors with mocked RPCs and confirm signed transaction reuse.
 These are deterministic fault-injection tests, not a live RPC outage, real
 process kill, multi-connection Postgres stress test, or production load test.
+
+### Shared API request limits
+
+Apply `supabase/migrations/20261129184738_api_rate_limits.sql` **before deploying**
+the route changes. The service-only RPC `consume_api_rate_limit` atomically
+maintains a 60-second window in `api_rate_limits`, shared across all Vercel
+instances. RLS denies browser database roles. The server hashes each subject;
+raw wallets, IPs, tokens and signatures are not stored in these counters.
+
+| Policy | Requests / 60 seconds | Routes |
+| --- | ---: | --- |
+| Login verification | 15 / validated wallet | POST `/api/users` |
+| Coupon creation | 10 / authenticated student | POST `/api/coupons` |
+| Coupon redemption | 30 / authenticated sponsor | POST `/api/coupons/redeem` |
+| Student transactions (shared budget) | 60 / authenticated student | POST `/api/claim`, `/api/attendance`, `/api/rsvp`, `/api/rsvp/confirm`, `/api/rsvp/refund`; GET `/api/rsvp` |
+
+Existing nonce limits remain: 5/wallet/minute, 300 total/minute, and optionally
+30/trusted proxy requester/minute. New protected account limits use the session's
+server-verified user ID; forged body IDs and forwarded headers do not change it.
+The transaction budget leaves room for normal claim/status polling. Background
+worker calls have their own secret and leases and do not consume student limits.
+
+Exhaustion returns HTTP 429, a safe `message`, `retryable: true`, `Retry-After`
+(seconds), and `Cache-Control: no-store`. Rejected attempts do not move the reset
+time. Limiter database/transport failures return 503 with `Retry-After: 5`; no
+business operation proceeds unchecked. Inactive counters older than one day are
+cleaned in bounded, nonblocking batches as requests arrive. Fixed windows can
+allow a burst across a boundary; these are application abuse limits, not DDoS
+protection or a substitute for edge/network traffic controls. Anonymous random
+wallet floods still require those controls. No new provider or env key is needed.

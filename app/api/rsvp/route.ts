@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { apiError, body, json, requireUser, uuid } from "@/lib/api";
 import { depositView, prepareDeposit, reconcileDeposit } from "@/lib/deposits";
 import { supabase } from "@/lib/supabase";
@@ -6,6 +7,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const user = await requireUser("student");
+    await enforceRateLimit("student_transaction", user.id);
     const input = await body(request);
     const result = await prepareDeposit(user.id, uuid(input.event_id));
     return json({ success: true, ...result });
@@ -14,6 +16,7 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     const user = await requireUser("student");
+    await enforceRateLimit("student_transaction", user.id);
     const eventId = uuid(new URL(request.url).searchParams.get("event"));
     const { data, error } = await supabase.from("event_deposits").select("*").eq("user_id", user.id).eq("event_id", eventId).maybeSingle();
     if (error) throw error;

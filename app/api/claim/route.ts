@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { processOwnRefund } from "@/lib/deposits";
 import { apiError, ApiError, body, json, requireUser, uuid } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
@@ -10,6 +11,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const user = await requireUser("student");
+    await enforceRateLimit("student_transaction", user.id);
     const input = await body(request);
     const eventId = uuid(input.event_id ?? input.eventId);
     if (input.walletAddress !== undefined && input.walletAddress !== user.wallet_address) {

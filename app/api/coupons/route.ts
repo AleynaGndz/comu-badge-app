@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { createCouponCode } from "@/lib/coupon-codes";
 import { apiError, ApiError, body, json, requireUser, uuid } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
@@ -17,6 +18,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireUser("student");
+    await enforceRateLimit("coupon_create", user.id);
     const input = await body(request);
     const rewardId = uuid(input.reward_id);
     // Unique index is authoritative. A rare random-code collision gets a new code;

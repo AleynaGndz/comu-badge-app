@@ -38,7 +38,7 @@ function harness(results = [], session = { userId: studentId, walletAddress: add
   const couponCodes = loadTs("lib/coupon-codes.ts", { "server-only": {} });
   const clubs = loadTs('lib/clubs.ts', { 'server-only': {}, '@/lib/api': api, '@/lib/supabase': { supabase } });
   const load = (file, mocks = {}) => loadTs(file, { 'server-only': {}, '@/lib/api': api,
-    '@/lib/auth': { getSession: async () => session }, '@/lib/supabase': { supabase }, '@/lib/clubs': clubs, '@/lib/deposits': {}, '@/lib/coupon-codes': couponCodes, '@/lib/badge-catalog': badgeCatalog, ...mocks },
+    '@/lib/rate-limit': { enforceRateLimit: async () => {} }, '@/lib/auth': { getSession: async () => session }, '@/lib/supabase': { supabase }, '@/lib/clubs': clubs, '@/lib/deposits': {}, '@/lib/coupon-codes': couponCodes, '@/lib/badge-catalog': badgeCatalog, ...mocks },
     { console: { error(...args) { errors.push(args.map(String).join(" ")); } } });
   return { load, api, calls, errors };
 }
