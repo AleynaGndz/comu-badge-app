@@ -41,7 +41,12 @@ interface ClubItem {
 
 interface CatalogBadge {
   badge_key: string;
-  metadata_uri: string;
+  image_url?: string | null;
+  metadata_uri?: string | null;
+  tr_title?: string | null;
+  en_title?: string | null;
+  tr_desc?: string | null;
+  en_desc?: string | null;
 }
 
 interface UserProfile {
@@ -105,6 +110,7 @@ export default function AdminPage() {
   const [badgeTrDesc, setBadgeTrDesc] = useState("");
   const [badgeEnDesc, setBadgeEnDesc] = useState("");
   const [badgeImageUrl, setBadgeImageUrl] = useState("");
+  const [savingBadge, setSavingBadge] = useState(false);
   const [badgeMsg, setBadgeMsg] = useState<{
     type: "success" | "error";
     text: string;
@@ -126,21 +132,24 @@ export default function AdminPage() {
       .catch((err) => console.error("Etkinlikler yüklenemedi:", err));
   }, []);
 
-  useEffect(() => {
-    loadEvents();
-
-    fetch("/api/badges/catalog")
+  const loadBadgeCatalog = useCallback(() => {
+    return fetch("/api/badges/catalog")
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.badges)) {
           setBadgeCatalog(data.badges);
           if (data.badges.length > 0) {
-            setSelectedBadgeKey(data.badges[0].badge_key);
+            setSelectedBadgeKey((prev) => prev || data.badges[0].badge_key);
           }
         }
       })
       .catch(() => {});
-  }, [loadEvents]);
+  }, []);
+
+  useEffect(() => {
+    loadEvents();
+    loadBadgeCatalog();
+  }, [loadEvents, loadBadgeCatalog]);
 
   const currentWalletKey = publicKey?.toBase58() ?? null;
   const [previousWalletKey, setPreviousWalletKey] = useState(currentWalletKey);
@@ -291,8 +300,8 @@ export default function AdminPage() {
     reader.readAsDataURL(file);
   };
 
-  // Yeni Rozet Tanımla
-  const handleDefineBadge = (e: React.FormEvent) => {
+  // Yeni Rozet Tanımla (Backend POST /api/badges/catalog ile kalıcı kayıt)
+  const handleDefineBadge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!badgeTrTitle.trim() || !badgeEnTitle.trim() || !badgeImageUrl.trim()) {
       setBadgeMsg({
@@ -312,29 +321,84 @@ export default function AdminPage() {
       .replace(/^_|_$/g, "");
 
     const finalKey = generatedKey || `badge_${Date.now()}`;
+    const cleanImg = badgeImageUrl.trim();
+    const trTitleVal = badgeTrTitle.trim();
+    const enTitleVal = badgeEnTitle.trim();
+    const trDescVal = badgeTrDesc.trim() || "UniBadge Topluluk Rozeti";
+    const enDescVal = badgeEnDesc.trim() || "UniBadge Community Badge";
 
-    addCustomBadge({
-      key: finalKey,
-      imageUrl: badgeImageUrl.trim(),
-      trTitle: badgeTrTitle.trim(),
-      enTitle: badgeEnTitle.trim(),
-      trDesc: badgeTrDesc.trim() || "UniBadge Topluluk Rozeti",
-      enDesc: badgeEnDesc.trim() || "UniBadge Community Badge",
-    });
+    setSavingBadge(true);
+    setBadgeMsg(null);
 
-    setSelectedBadgeKey(finalKey);
-    setBadgeTrTitle("");
-    setBadgeEnTitle("");
-    setBadgeTrDesc("");
-    setBadgeEnDesc("");
-    setBadgeImageUrl("");
-    setBadgeMsg({
-      type: "success",
-      text:
-        lang === "tr"
-          ? `"${finalKey}" rozeti tanımlandı! Artık hem ana sayfa kataloğunda hem de etkinlik listesinde seçilebilir.`
-          : `Badge "${finalKey}" defined! It is now available in the homepage catalog and event selectors.`,
-    });
+    try {
+      const res = await fetch("/api/badges/catalog", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          badge_key: finalKey,
+          image_url: cleanImg,
+          metadata_uri: cleanImg,
+          tr_title: trTitleVal,
+          en_title: enTitleVal,
+          tr_desc: trDescVal,
+          en_desc: enDescVal,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        throw new Error(
+          data.message || (lang === "tr" ? "Rozet veritabanına kaydedilemedi." : "Failed to save badge.")
+        );
+      }
+
+      // Yerel state ve kataloğu güncelle
+      addCustomBadge({
+        key: finalKey,
+        imageUrl: cleanImg,
+        trTitle: trTitleVal,
+        enTitle: enTitleVal,
+        trDesc: trDescVal,
+        enDesc: enDescVal,
+      });
+
+      setBadgeCatalog((prev) => {
+        const filtered = prev.filter((b) => b.badge_key !== finalKey);
+        return [
+          ...filtered,
+          data.badge || {
+            badge_key: finalKey,
+            image_url: cleanImg,
+            metadata_uri: cleanImg,
+            tr_title: trTitleVal,
+            en_title: enTitleVal,
+            tr_desc: trDescVal,
+            en_desc: enDescVal,
+          },
+        ];
+      });
+
+      setSelectedBadgeKey(finalKey);
+      setBadgeTrTitle("");
+      setBadgeEnTitle("");
+      setBadgeTrDesc("");
+      setBadgeEnDesc("");
+      setBadgeImageUrl("");
+      setBadgeMsg({
+        type: "success",
+        text:
+          lang === "tr"
+            ? `"${finalKey}" rozeti veritabanına kaydedildi! Artık tüm kullanıcılarda ve etkinlik listesinde seçilebilir.`
+            : `Badge "${finalKey}" saved to database! It is now available across all users and event selectors.`,
+      });
+    } catch (err: unknown) {
+      setBadgeMsg({
+        type: "error",
+        text: err instanceof Error ? err.message : lang === "tr" ? "Bir hata oluştu." : "An error occurred.",
+      });
+    } finally {
+      setSavingBadge(false);
+    }
   };
 
   // Tüm rozet seçenekleri (Backend kataloğu + Admin'in yeni tanımladıkları)
@@ -874,9 +938,11 @@ export default function AdminPage() {
 
                   <button
                     type="submit"
-                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg text-sm transition cursor-pointer"
+                    disabled={savingBadge}
+                    className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    {lang === "tr" ? "Yeni Rozeti Tanımla" : "Save New Badge"}
+                    {savingBadge && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>{lang === "tr" ? "Yeni Rozeti Tanımla" : "Save New Badge"}</span>
                   </button>
                 </form>
 

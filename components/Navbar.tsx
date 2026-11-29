@@ -10,10 +10,6 @@ import {
   Moon,
   Globe,
   User,
-  Building2,
-  Users,
-  ShieldCheck,
-  Sparkles,
   Menu,
   X,
   CalendarPlus,
@@ -21,16 +17,12 @@ import {
   Lock,
 } from "lucide-react";
 import { useAppSettings } from "../context/AppSettingsContext";
+import { useUniversities } from "../hooks/useUniversities";
 
 const WalletMultiButton = dynamic(
   async () => (await import("@solana/wallet-adapter-react-ui")).WalletMultiButton,
   { ssr: false }
 );
-
-interface ClubOption {
-  id: string;
-  name: string;
-}
 
 interface NavbarProps {
   userProfile?: {
@@ -38,17 +30,10 @@ interface NavbarProps {
     wallet_address: string;
     role?: string | null;
   } | null;
-  clubs?: ClubOption[];
+  clubs?: unknown[];
 }
 
-const UNIVERSITIES = [
-  { id: "agu", tr: "Abdullah Gül Üniversitesi", en: "Abdullah Gül University" },
-  { id: "comu", tr: "Çanakkale Onsekiz Mart Ü. (ÇOMÜ)", en: "Çanakkale Onsekiz Mart U. (ÇOMÜ)" },
-  { id: "itu", tr: "İstanbul Teknik Üniversitesi (İTÜ)", en: "Istanbul Technical University (ITU)" },
-  { id: "odtu", tr: "Orta Doğu Teknik Üniversitesi (ODTÜ)", en: "Middle East Technical University (METU)" },
-];
-
-export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
+export default function Navbar({ userProfile }: NavbarProps) {
   const router = useRouter();
   const {
     lang,
@@ -57,12 +42,11 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
     toggleTheme,
     selectedUniversity,
     setSelectedUniversity,
-    selectedClubId,
-    setSelectedClubId,
     setSponsorFilter,
     setBadgeFilter,
     resetFilters,
   } = useAppSettings();
+  const { universities } = useUniversities();
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [pinnedDropdown, setPinnedDropdown] = useState<string | null>(null);
@@ -153,7 +137,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
     universities: lang === "tr" ? "Üniversiteler" : "Universities",
     allUniversities: lang === "tr" ? "Tüm Üniversiteler" : "All Universities",
     clubs: lang === "tr" ? "Kulüpler" : "Clubs",
-    allClubs: lang === "tr" ? "Tüm Kulüpler" : "All Clubs",
+    followedClubs: lang === "tr" ? "Takip Ettiklerim" : "Followed Clubs",
     sponsors: lang === "tr" ? "Sponsorlar" : "Sponsors",
     mainSponsors: lang === "tr" ? "Ana Sponsorlar" : "Main Sponsors",
     eventSponsors: lang === "tr" ? "Etkinlik Sponsorları" : "Event Sponsors",
@@ -162,9 +146,6 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
     collectibleBadges: lang === "tr" ? "Toplanabilir Rozetler" : "Collectible Badges",
     myCollectedBadges: lang === "tr" ? "Topladıklarım" : "My Collected",
     myProfile: lang === "tr" ? "Profilim" : "My Profile",
-    myCollection: lang === "tr" ? "Koleksiyonum" : "My Collection",
-    myUniversity: lang === "tr" ? "Üniversitem" : "My University",
-    myClubs: lang === "tr" ? "Kulüplerim" : "My Clubs",
     managementMenu: lang === "tr" ? "Yönetim Paneli" : "Management Panel",
     addEvent: lang === "tr" ? "Etkinlik Ekle" : "Add Event",
     addEventDesc: lang === "tr" ? "Etkinlik, QR ve yeni rozet tanımla" : "Create events, QR & new badges",
@@ -228,15 +209,6 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
       ? "text-slate-200 hover:text-purple-300 hover:bg-slate-800/70"
       : "text-slate-700 hover:text-purple-700 hover:bg-slate-200/70";
 
-  const defaultClubs =
-    clubs.length > 0
-      ? clubs
-      : [
-          { id: "muhendishane", name: lang === "tr" ? "Mühendishane Kulübü" : "Muhendishane Club" },
-          { id: "yazilim", name: lang === "tr" ? "Yazılım Geliştirme Kulübü" : "Software Dev Club" },
-          { id: "siber", name: lang === "tr" ? "Siber Güvenlik Kulübü" : "Cyber Security Club" },
-        ];
-
   return (
     <>
       <header
@@ -274,12 +246,9 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                 resetFilters();
                 closeAllMenus();
               }}
-              className="flex items-center gap-2.5 mr-2 group"
+              className="flex items-center justify-center px-2 sm:px-3 mr-3 group"
             >
-              <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-extrabold text-sm shadow-md shadow-purple-500/30">
-                UB
-              </div>
-              <span className="text-xl sm:text-2xl font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
+              <span className="text-2xl sm:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
                 UniBadge
               </span>
             </Link>
@@ -332,7 +301,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                         {t.allUniversities}
                       </button>
                       <div className="my-1 border-t border-slate-700/30" />
-                      {UNIVERSITIES.map((uni) => (
+                      {universities.map((uni) => (
                         <button
                           key={uni.id}
                           type="button"
@@ -345,7 +314,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                             selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
                           }`}
                         >
-                          {lang === "tr" ? uni.tr : uni.en}
+                          {lang === "tr" ? uni.nameTr : uni.nameEn}
                         </button>
                       ))}
                     </div>
@@ -353,7 +322,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                 )}
               </div>
 
-              {/* Kulüpler */}
+              {/* Kulüpler (Sadece Kulüpler & Takip Ettiklerim) */}
               <div
                 className="relative"
                 onMouseEnter={() => handleMenuEnter("clubs")}
@@ -374,34 +343,28 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                   />
                 </button>
                 {openDropdown === "clubs" && (
-                  <div className="absolute left-0 pt-2 w-60 z-50">
+                  <div className="absolute left-0 pt-2 w-52 z-50">
                     <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedClubId(null);
-                          scrollToSection("etkinlikler");
+                          closeAllMenus();
+                          router.push("/clubs");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${itemHover}`}
                       >
-                        {t.allClubs}
+                        {t.clubs}
                       </button>
-                      <div className="my-1 border-t border-slate-700/30" />
-                      {defaultClubs.map((club) => (
-                        <button
-                          key={club.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedClubId(club.id);
-                            scrollToSection("etkinlikler");
-                          }}
-                          className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover} ${
-                            selectedClubId === club.id ? "text-purple-400 font-bold" : ""
-                          }`}
-                        >
-                          {club.name}
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeAllMenus();
+                          router.push("/clubs?tab=following");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                      >
+                        {t.followedClubs}
+                      </button>
                     </div>
                   </div>
                 )}
@@ -515,7 +478,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
             </nav>
           </div>
 
-          {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil */}
+          {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil Sayfası Linki */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -544,72 +507,19 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
 
             <WalletMultiButton />
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => handleMenuClick("profile")}
-                className={`w-10 h-10 rounded-full border flex items-center justify-center transition cursor-pointer ${
-                  theme === "dark"
-                    ? "bg-slate-900 border-purple-500/40 text-purple-300 hover:bg-purple-500/20"
-                    : "bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100"
-                }`}
-              >
-                <User className="w-5 h-5" />
-              </button>
-
-              {openDropdown === "profile" && (
-                <div className={`absolute right-0 mt-2 w-56 rounded-xl border p-2 backdrop-blur-xl ${dropdownBg}`}>
-                  <div className="px-3 py-2 border-b border-slate-700/30 mb-1">
-                    <p className="text-xs font-bold truncate">
-                      {userProfile?.name || (lang === "tr" ? "Misafir Kullanıcı" : "Guest User")}
-                    </p>
-                    <p className="text-[11px] opacity-60 truncate">
-                      {userProfile?.wallet_address
-                        ? `${userProfile.wallet_address.slice(0, 6)}...${userProfile.wallet_address.slice(-4)}`
-                        : lang === "tr"
-                        ? "Cüzdan Bağlı Değil"
-                        : "Wallet Not Connected"}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection("profil-karti")}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-                    <span>{t.myProfile}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection("koleksiyonum")}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-                    <span>{t.myCollection}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedUniversity("comu");
-                      scrollToSection("etkinlikler");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                  >
-                    <Building2 className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>{t.myUniversity}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection("etkinlikler")}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                  >
-                    <Users className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>{t.myClubs}</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <Link
+              href="/profile"
+              onClick={closeAllMenus}
+              title={t.myProfile}
+              aria-label={t.myProfile}
+              className={`w-10 h-10 rounded-full border flex items-center justify-center transition ${
+                theme === "dark"
+                  ? "bg-slate-900 border-purple-500/40 text-purple-300 hover:bg-purple-500/20"
+                  : "bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100"
+              }`}
+            >
+              <User className="w-5 h-5" />
+            </Link>
           </div>
         </div>
       </header>
@@ -618,13 +528,11 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
       {/* Sol Kenar Paneli (Drawer) */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex">
-          {/* Karartılmış arka plan */}
           <div
             onClick={() => setSidebarOpen(false)}
             className="fixed inset-0 bg-black/60 backdrop-blur-xs"
           />
 
-          {/* Panel Gövdesi */}
           <aside
             className={`relative z-10 w-80 max-w-[85vw] h-full p-5 border-r flex flex-col justify-between shadow-2xl ${
               theme === "dark"
@@ -634,12 +542,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
           >
             <div>
               <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-700/30">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-xs">
-                    UB
-                  </div>
-                  <span className="font-bold text-base">{t.managementMenu}</span>
-                </div>
+                <span className="font-bold text-base">{t.managementMenu}</span>
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
@@ -650,7 +553,6 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
               </div>
 
               <div className="space-y-3">
-                {/* Etkinlik Ekle (Sadece Admin) */}
                 <button
                   type="button"
                   onClick={handleGoAddEvent}
@@ -676,7 +578,6 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                   </div>
                 </button>
 
-                {/* Sponsorluk Ekle (Admin & Sponsor) */}
                 <button
                   type="button"
                   onClick={handleGoAddSponsor}
@@ -705,7 +606,6 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                 </button>
               </div>
 
-              {/* Yetkisiz Erişim Uyarısı */}
               {accessDeniedMsg && (
                 <div className="mt-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-400 text-xs leading-relaxed">
                   {accessDeniedMsg}
