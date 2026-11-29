@@ -94,3 +94,73 @@ test('queue and claim/finish RPCs are inaccessible to browser database roles',as
  await db.exec('set role service_role');assert.equal((await db.query('select * from claim_background_work(1)')).rows.length,1);
  }finally{await db.close();}
 });
+
+// Real queue SQL and worker orchestration; the network boundary is fault-injected.
+async function workerWithDatabase(db, processor, { loseFinish = false } = {}) {
+ const {loadTs}=await import('./helpers/load-ts.mjs');
+ const supabase={
+  async rpc(name,p){
+   if(name==='claim_background_work')return{data:(await db.query('select * from claim_background_work($1)',[p.p_limit])).rows,error:null};
+   assert.equal(name,'finish_background_work');
+   if(loseFinish){loseFinish=false;return{error:new Error('database response unavailable')};}
+   return{data:(await db.query('select finish_background_work($1,$2,$3,$4,$5) updated',[p.p_id,p.p_token,p.p_status,p.p_delay_seconds,p.p_code])).rows[0].updated,error:null};
+  },
+  from(table){assert.equal(table,'badge_mint_jobs');let sourceId;const q={select(){return q;},eq(key,value){assert.equal(key,'id');sourceId=value;return q;},async maybeSingle(){return{data:(await db.query('select * from badge_mint_jobs where id=$1',[sourceId])).rows[0]??null,error:null};}};return q;}
+ };
+ return loadTs('lib/background-worker.ts',{'server-only':{},'@/lib/supabase':{supabase},'@/lib/api':{ApiError:class extends Error{}},'@/lib/deposit-chain':{devnetConnection:async()=>{}},'@/lib/claim':{processMint:processor},'@/lib/deposits':{}});
+}
+async function completeTestMint(db,job){
+ await db.query("update badge_mint_jobs set state='confirmed',signed_transaction='persisted-bytes',tx_signature='persisted-signature',last_valid_block_height=100,rpc_url='mock-rpc',tree_address='tree' where id=$1",[job.id]);
+}
+
+test('RPC outage backs off in the real queue and recovery completes the same source',async()=>{
+ const db=await setup();try{
+ await attendance(db);let online=false,calls=0;
+ const worker=await workerWithDatabase(db,async job=>{calls++;if(!online)throw Error('RPC unavailable');await completeTestMint(db,job);});
+ assert.equal((await worker.runBackgroundBatch()).retrying,1);
+ const first=(await db.query('select * from background_work')).rows[0];
+ assert.equal(first.status,'queued');assert.equal(first.last_code,'transient_error');assert.equal(first.attempts,1);
+ assert.ok(Date.parse(first.next_run_at)>Date.now()+10000);
+ assert.equal((await worker.runBackgroundBatch()).processed,0);assert.equal(calls,1);
+ online=true;await db.exec("update background_work set next_run_at=now()-interval '1 second'");
+ assert.equal((await worker.runBackgroundBatch()).done,1);
+ const last=(await db.query('select * from background_work')).rows[0];
+ assert.equal(last.id,first.id);assert.equal(last.status,'done');assert.equal(last.attempts,2);assert.equal(calls,2);
+ }finally{await db.close();}
+});
+
+test('overlapping worker batches cannot process a source while its queue lease is held',async()=>{
+ const db=await setup();try{
+ await attendance(db);let release,entered;const started=new Promise(resolve=>{entered=resolve;});const gate=new Promise(resolve=>{release=resolve;});let calls=0;
+ const worker=await workerWithDatabase(db,async job=>{calls++;entered();await gate;await completeTestMint(db,job);});
+ const first=worker.runBackgroundBatch();await started;
+ try{assert.equal((await worker.runBackgroundBatch()).processed,0);assert.equal(calls,1);}finally{release();}
+ assert.equal((await first).done,1);
+ assert.equal((await db.query('select count(*)::int n from badge_mint_jobs')).rows[0].n,1);
+ }finally{await db.close();}
+});
+
+test('lost worker completion after broadcast recovers persisted bytes without another logical transfer',async()=>{
+ const db=await setup();try{
+ await attendance(db);let preparations=0,broadcasts=0;
+ const processor=async job=>{
+  if(job.state==='pending'){
+   preparations++;
+   await db.query("update badge_mint_jobs set state='submitted',signed_transaction='persisted-bytes',tx_signature='persisted-signature',last_valid_block_height=100,rpc_url='mock-rpc',tree_address='tree' where id=$1",[job.id]);
+   broadcasts++;return;
+  }
+  assert.equal(job.state,'submitted');assert.equal(job.signed_transaction,'persisted-bytes');assert.equal(job.tx_signature,'persisted-signature');
+  await completeTestMint(db,job);
+ };
+ const crashed=await workerWithDatabase(db,processor,{loseFinish:true});
+ await assert.rejects(crashed.runBackgroundBatch(),/database response unavailable/);
+ assert.equal((await db.query('select status from background_work')).rows[0].status,'running');
+ const recovery=await workerWithDatabase(db,processor);
+ assert.equal((await recovery.runBackgroundBatch()).processed,0);
+ await db.exec("update background_work set lease_until=now()-interval '1 second'");
+ assert.equal((await recovery.runBackgroundBatch()).done,1);
+ assert.equal(preparations,1);assert.equal(broadcasts,1);
+ const final=(await db.query('select * from background_work')).rows[0];assert.equal(final.attempts,2);assert.equal(final.status,'done');
+ assert.equal((await recovery.runBackgroundBatch()).processed,0);
+ }finally{await db.close();}
+});

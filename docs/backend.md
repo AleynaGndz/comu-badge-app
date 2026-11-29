@@ -639,3 +639,23 @@ the backend and `npm run worker:local` again; no OS login/startup service is
 installed. Local scheduling is intentionally not presented as an always-on
 production deployment. Do not run local and hosted schedulers together unless
 that extra invocation load is intended.
+
+#### Background worker fault verification (2026-11-29)
+
+`tests/background-queue.test.mjs` now drives the real migration SQL and worker
+orchestrator together in isolated PGlite, with a simulated network boundary:
+
+- RPC outage persists a retry with a future deadline; immediate polls cannot
+  bypass the delay, and recovery completes the same queue/source row.
+- A second overlapping worker cannot process the source while the first holds
+  its queue lease.
+- Losing queue completion after submission leaves a recoverable running lease;
+  after expiry the next worker receives the persisted bytes/signature and
+  completes without preparing or logically broadcasting another transaction.
+
+Run with `node --test tests/background-queue.test.mjs
+ tests/background-worker.test.mjs tests/mint.test.mjs tests/payouts.test.mjs`
+(on one line). The mint/payout suites independently exercise their actual
+transaction processors with mocked RPCs and confirm signed transaction reuse.
+These are deterministic fault-injection tests, not a live RPC outage, real
+process kill, multi-connection Postgres stress test, or production load test.
