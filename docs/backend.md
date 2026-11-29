@@ -241,10 +241,11 @@ No attendees means funds remain held for operator review. Unresolved incoming
 payments block allocation. Repeat allocation calls do not create new jobs.
 
 `success:true` on distribution means allocation was created/reused, **not that all
-transfers finalized**. Inspect individual payout states. This quick demo has no
-hosted background worker: refunds advance during claim/polling or admin reconcile;
-a club admin explicitly starts distribution and repeats batch reconciliation.
-If a browser/server closes, resume reconciliation; do not promise unattended payouts.
+transfers finalized**. Inspect individual payout states. Claim/polling and admin
+reconciliation still work immediately. The durable background worker described
+below can also advance these jobs after its production scheduler is activated.
+A club admin still explicitly starts distribution; the worker never allocates
+a no-show pool on its own.
 
 Signed bytes and signatures are stored before any broadcast. Retries resend the
 same transaction. Expired ambiguous signatures become `review_required`; finalized
@@ -511,3 +512,91 @@ POST is deliberately not exposed to ordinary club administrators (405).
 The existing frontend mock file/pages are unchanged for the frontend owner to
 connect. The SQL migration is applied to CampusPass via SQL Editor, matching
 the project's existing manual deployment workflow; do not replay it there.
+
+### Durable background processing (step 1)
+
+Migration: `supabase/migrations/20261129150809_background_processing_queue.sql`.
+This migration was applied to the existing CampusPass database via SQL Editor;
+do not replay it there. New environments must apply it in migration order.
+The `background_work` table is a durable scheduling layer over the existing
+mint/deposit/payout state machines; it does not create replacement transactions.
+Verified attendance now inserts the mint job transactionally, using the catalog
+metadata, along with the existing full-refund enqueueing. Closing a tab after
+QR verification cannot lose either job. Existing historical attendance without
+a mint job is deliberately not backfilled; an operator must validate it first.
+
+Source insert/state triggers queue signed incoming deposits, mint jobs, and
+refund/bonus payouts. Unsigned deposit intents require the student's signature
+and are never sent by the worker. Previously persisted jobs are backfilled.
+`confirmed` sources are done; `failed`/`review_required` sources pause for human
+review. Only the existing verified-finalized-failure reset path may requeue a
+failed mint. The worker never passes `retry_failed=true`, resets a payout, or
+starts no-show allocation automatically.
+
+`GET` or `POST /api/internal/jobs` accepts only
+`Authorization: Bearer <CRON_SECRET>`. The secret must have at least 32 random
+characters and stay server-only. Student/admin session cookies cannot authorize
+it. Set `BACKGROUND_JOBS_ENABLED=true` only after deployment/configuration;
+otherwise the handler returns 503. Invalid credentials return 401. Responses
+contain only aggregate counts and use `Cache-Control: no-store`.
+
+Automatic minting verifies the Devnet connection before signing.
+Each call claims up to 10 jobs, one at a time, with a 40-second batch budget and
+a 60-second Vercel maximum duration. SQL claims use `FOR UPDATE SKIP LOCKED`,
+two-minute leases and unique lease tokens. Overlapping invocations cannot claim
+the same live queue lease. A terminated function's lease expires so another
+invocation can resume. Late workers cannot overwrite a newer worker's result.
+Existing source leases and persisted signed bytes/signatures remain the final
+protection against duplicate broadcasts/mints/payouts. A source transition to
+confirmed or review also invalidates its queue lease atomically.
+
+Unfinished confirmations are rescheduled after 10 seconds; transient exceptions
+back off 15/30/60/120/240/300 seconds (then stay capped at 300). The scheduler's
+actual interval sets the minimum effective polling frequency. A source that
+fails/turns ambiguous or an unsafe 409 pauses as `needs_review`; never reset it
+just because RPC history is unavailable. Queue rows store safe result codes,
+not RPC URLs, signed bytes, wallet addresses or raw exception text.
+
+Production activation for `https://comu-badge-app.vercel.app`:
+
+1. Verify the migration on the SAME database used by Vercel (already applied
+   to CampusPass during this change). For new databases, apply it first. It is additive;
+   it preserves existing transaction bytes, signatures, IDs and mint state.
+2. Deploy this backend code to the Vercel production branch. As initially
+   inspected, production did not yet expose `/api/universities` (404), so the
+   backend branch must be integrated before enabling the new scheduler.
+3. Generate a separate random `CRON_SECRET` of at least 32 characters. Add it
+   to Vercel **Production** environment variables; set
+   `BACKGROUND_JOBS_ENABLED=true` and redeploy. Do not reuse JWT_SECRET or a
+   wallet private key. Do not put the value in Git, chat or NEXT_PUBLIC_*.
+4. Save the SAME value through Supabase Vault as
+   `campus_background_cron_secret`. Only trusted operators should read Vault.
+5. Verify unauthenticated GET to `/api/internal/jobs` returns 401 and an
+   authenticated request succeeds. This call actually advances queued work;
+   choose the correct Devnet project and check the queue first.
+6. Apply `supabase/schedules/background_jobs.sql` in SQL Editor. It installs
+   pg_cron/pg_net if needed and schedules one authenticated request per minute.
+   The secret is read from Vault at execution time, never embedded in the job
+   command or URL. A missing Vault secret stops installation. This avoids any
+   dependency on the Vercel Cron plan. Do not schedule a second timer as well.
+7. Verify `cron.job`, `cron.job_run_details`, HTTP response statuses in
+   `net._http_response`, and `background_work.last_attempt_at/status`. A success
+   in the SQL cron log only proves HTTP enqueueing, not HTTP/payment success.
+
+Do not claim the worker is live until steps 2–7 are verified. Production secrets
+and scheduling are deployment configuration, not enabled by committing this code.
+No Vercel plan upgrade or new paid service is required by this implementation;
+normal provider invocation/RPC/Storage usage limits still apply.
+
+Pause by setting `BACKGROUND_JOBS_ENABLED=false` and redeploying, or disable
+`campus-background-worker` in Supabase Cron. Pending work remains durable.
+The scheduler SQL includes a pause example. To rotate the credential, update
+Vercel and Vault together; authentication failures leave queued work intact.
+
+Read-only inspection (trusted database admin):
+
+```sql
+select kind,status,count(*) from public.background_work group by kind,status;
+select id,kind,status,attempts,next_run_at,lease_until,last_code,last_attempt_at
+from public.background_work where status <> 'done' order by next_run_at,id;
+```
