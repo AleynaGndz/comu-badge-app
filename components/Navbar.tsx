@@ -14,6 +14,11 @@ import {
   Users,
   ShieldCheck,
   Sparkles,
+  Menu,
+  X,
+  CalendarPlus,
+  Gift,
+  Lock,
 } from "lucide-react";
 import { useAppSettings } from "../context/AppSettingsContext";
 
@@ -60,7 +65,13 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
   } = useAppSettings();
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [accessDeniedMsg, setAccessDeniedMsg] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
+
+  const role = userProfile?.role || "student";
+  const isAdmin = role === "admin";
+  const canManageSponsor = role === "admin" || role === "sponsor";
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -89,7 +100,39 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
     myCollection: lang === "tr" ? "Koleksiyonum" : "My Collection",
     myUniversity: lang === "tr" ? "Üniversitem" : "My University",
     myClubs: lang === "tr" ? "Kulüplerim" : "My Clubs",
-    adminPanel: lang === "tr" ? "Yönetim & QR" : "Admin & QR",
+    managementMenu: lang === "tr" ? "Yönetim Paneli" : "Management Panel",
+    addEvent: lang === "tr" ? "Etkinlik Ekle" : "Add Event",
+    addEventDesc: lang === "tr" ? "Etkinlik, QR ve yeni rozet tanımla" : "Create events, QR & new badges",
+    addSponsor: lang === "tr" ? "Sponsorluk Ekle" : "Add Sponsorship",
+    addSponsorDesc: lang === "tr" ? "Ödül ve indirim kampanyaları yönet" : "Manage rewards & discount campaigns",
+    adminOnlyErr:
+      lang === "tr"
+        ? "Erişiminiz yok! Etkinlik ekleme alanına yalnızca yöneticiler (Admin) girebilir."
+        : "Access denied! Only administrators (Admin) can access Add Event.",
+    sponsorOnlyErr:
+      lang === "tr"
+        ? "Erişiminiz yok! Sponsorluk alanına yalnızca Admin ve Sponsor hesapları girebilir."
+        : "Access denied! Only Admin and Sponsor accounts can access Add Sponsorship.",
+  };
+
+  const handleGoAddEvent = () => {
+    if (!isAdmin) {
+      setAccessDeniedMsg(t.adminOnlyErr);
+      return;
+    }
+    setAccessDeniedMsg(null);
+    setSidebarOpen(false);
+    router.push("/admin");
+  };
+
+  const handleGoAddSponsor = () => {
+    if (!canManageSponsor) {
+      setAccessDeniedMsg(t.sponsorOnlyErr);
+      return;
+    }
+    setAccessDeniedMsg(null);
+    setSidebarOpen(false);
+    router.push("/sponsor");
   };
 
   const toggleMenu = (key: string) => {
@@ -129,331 +172,435 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
         ];
 
   return (
-    <header
-      ref={navRef}
-      className={`sticky top-0 z-50 backdrop-blur-md border-b transition-colors ${
-        theme === "dark"
-          ? "bg-slate-950/75 border-slate-800/80 text-white"
-          : "bg-white/80 border-slate-200 text-slate-900"
-      }`}
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        {/* Sol: Logo + Ana Navigasyon */}
-        <div className="flex items-center gap-2 lg:gap-4">
-          <Link
-            href="/"
-            onClick={() => {
-              resetFilters();
-              setOpenDropdown(null);
-            }}
-            className="flex items-center gap-2.5 mr-2 group"
-          >
-            <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-extrabold text-xs shadow-md shadow-purple-500/30">
-              UB
-            </div>
-            <span className="text-lg font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
-              UniBadge
-            </span>
-          </Link>
+    <>
+      <header
+        ref={navRef}
+        className={`sticky top-0 z-50 backdrop-blur-md border-b transition-colors ${
+          theme === "dark"
+            ? "bg-slate-950/75 border-slate-800/80 text-white"
+            : "bg-white/80 border-slate-200 text-slate-900"
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Sol: 3 Çizgi Menü Butonu + Logo + Ana Navigasyon */}
+          <div className="flex items-center gap-2 lg:gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setAccessDeniedMsg(null);
+                setSidebarOpen(true);
+              }}
+              aria-label="Menü"
+              className={`p-2 rounded-lg border transition cursor-pointer ${
+                theme === "dark"
+                  ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-500"
+                  : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
+              }`}
+            >
+              <Menu className="w-5 h-5" />
+            </button>
 
-          {/* Navigasyon Butonları */}
-          <nav className="hidden md:flex items-center gap-1 text-xs font-semibold">
             <Link
               href="/"
               onClick={() => {
                 resetFilters();
                 setOpenDropdown(null);
               }}
-              className={`px-3 py-2 rounded-lg transition ${navBtnStyle}`}
+              className="flex items-center gap-2.5 mr-2 group"
             >
-              {t.home}
+              <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-extrabold text-xs shadow-md shadow-purple-500/30">
+                UB
+              </div>
+              <span className="text-lg font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
+                UniBadge
+              </span>
             </Link>
 
-            {/* Üniversiteler Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => toggleMenu("universities")}
-                className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
-              >
-                <span>{t.universities}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-              </button>
-
-              {openDropdown === "universities" && (
-                <div className={`absolute left-0 mt-2 w-64 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedUniversity(null);
-                      scrollToSection("etkinlikler");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${itemHover}`}
-                  >
-                    {t.allUniversities}
-                  </button>
-                  <div className="my-1 border-t border-slate-700/30" />
-                  {UNIVERSITIES.map((uni) => (
-                    <button
-                      key={uni.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedUniversity(uni.id);
-                        scrollToSection("etkinlikler");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition flex items-center justify-between cursor-pointer ${itemHover} ${
-                        selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
-                      }`}
-                    >
-                      <span>{lang === "tr" ? uni.tr : uni.en}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Kulüpler Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => toggleMenu("clubs")}
-                className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
-              >
-                <span>{t.clubs}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-              </button>
-
-              {openDropdown === "clubs" && (
-                <div className={`absolute left-0 mt-2 w-56 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedClubId(null);
-                      scrollToSection("etkinlikler");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${itemHover}`}
-                  >
-                    {t.allClubs}
-                  </button>
-                  <div className="my-1 border-t border-slate-700/30" />
-                  {defaultClubs.map((club) => (
-                    <button
-                      key={club.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedClubId(club.id);
-                        scrollToSection("etkinlikler");
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover} ${
-                        selectedClubId === club.id ? "text-purple-400 font-bold" : ""
-                      }`}
-                    >
-                      {club.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Sponsorlar Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => toggleMenu("sponsors")}
-                className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
-              >
-                <span>{t.sponsors}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-              </button>
-
-              {openDropdown === "sponsors" && (
-                <div className={`absolute left-0 mt-2 w-52 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSponsorFilter("main");
-                      scrollToSection("sponsorlar");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                  >
-                    {t.mainSponsors}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSponsorFilter("event");
-                      scrollToSection("sponsorlar");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                  >
-                    {t.eventSponsors}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Rozetler Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => toggleMenu("badges")}
-                className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
-              >
-                <span>{t.badges}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-              </button>
-
-              {openDropdown === "badges" && (
-                <div className={`absolute left-0 mt-2 w-52 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBadgeFilter("all");
-                      scrollToSection("rozet-katalogu");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                  >
-                    {t.allBadges}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBadgeFilter("collectible");
-                      scrollToSection("rozet-katalogu");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                  >
-                    {t.collectibleBadges}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBadgeFilter("mine");
-                      scrollToSection("koleksiyonum");
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
-                  >
-                    {t.myCollectedBadges}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {(userProfile?.role === "admin" || userProfile?.role === "sponsor") && (
+            {/* Navigasyon Butonları */}
+            <nav className="hidden md:flex items-center gap-1 text-xs font-semibold">
               <Link
-                href="/admin"
-                className="px-3 py-2 rounded-lg text-purple-400 hover:bg-purple-500/15 transition"
+                href="/"
+                onClick={() => {
+                  resetFilters();
+                  setOpenDropdown(null);
+                }}
+                className={`px-3 py-2 rounded-lg transition ${navBtnStyle}`}
               >
-                {t.adminPanel}
+                {t.home}
               </Link>
-            )}
-          </nav>
-        </div>
 
-        {/* Sağ: Dil Seçici + Açık/Koyu Mod + Cüzdan + Profil Menüsü */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setLang(lang === "tr" ? "en" : "tr")}
-            title={lang === "tr" ? "Switch to English" : "Türkçe'ye Geç"}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
-              theme === "dark"
-                ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-500"
-                : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5 text-purple-400" />
-            <span>{lang.toUpperCase()}</span>
-          </button>
+              {/* Üniversiteler */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => toggleMenu("universities")}
+                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                >
+                  <span>{t.universities}</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                </button>
+                {openDropdown === "universities" && (
+                  <div className={`absolute left-0 mt-2 w-64 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedUniversity(null);
+                        scrollToSection("etkinlikler");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.allUniversities}
+                    </button>
+                    <div className="my-1 border-t border-slate-700/30" />
+                    {UNIVERSITIES.map((uni) => (
+                      <button
+                        key={uni.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedUniversity(uni.id);
+                          scrollToSection("etkinlikler");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover} ${
+                          selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
+                        }`}
+                      >
+                        {lang === "tr" ? uni.tr : uni.en}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={theme === "dark" ? (lang === "tr" ? "Açık Mod" : "Light Mode") : (lang === "tr" ? "Koyu Mod" : "Dark Mode")}
-            className={`p-2 rounded-lg border transition cursor-pointer ${
-              theme === "dark"
-                ? "bg-slate-900 border-slate-700 text-amber-300 hover:border-purple-500"
-                : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
-            }`}
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+              {/* Kulüpler */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => toggleMenu("clubs")}
+                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                >
+                  <span>{t.clubs}</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                </button>
+                {openDropdown === "clubs" && (
+                  <div className={`absolute left-0 mt-2 w-56 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedClubId(null);
+                        scrollToSection("etkinlikler");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.allClubs}
+                    </button>
+                    <div className="my-1 border-t border-slate-700/30" />
+                    {defaultClubs.map((club) => (
+                      <button
+                        key={club.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedClubId(club.id);
+                          scrollToSection("etkinlikler");
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover} ${
+                          selectedClubId === club.id ? "text-purple-400 font-bold" : ""
+                        }`}
+                      >
+                        {club.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-          <WalletMultiButton />
+              {/* Sponsorlar */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => toggleMenu("sponsors")}
+                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                >
+                  <span>{t.sponsors}</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                </button>
+                {openDropdown === "sponsors" && (
+                  <div className={`absolute left-0 mt-2 w-52 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSponsorFilter("main");
+                        scrollToSection("sponsorlar");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.mainSponsors}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSponsorFilter("event");
+                        scrollToSection("sponsorlar");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.eventSponsors}
+                    </button>
+                  </div>
+                )}
+              </div>
 
-          {/* Profil Açılır Menüsü */}
-          <div className="relative">
+              {/* Rozetler */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => toggleMenu("badges")}
+                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition cursor-pointer ${navBtnStyle}`}
+                >
+                  <span>{t.badges}</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                </button>
+                {openDropdown === "badges" && (
+                  <div className={`absolute left-0 mt-2 w-52 rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBadgeFilter("all");
+                        scrollToSection("rozet-katalogu");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.allBadges}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBadgeFilter("collectible");
+                        scrollToSection("rozet-katalogu");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.collectibleBadges}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBadgeFilter("mine");
+                        scrollToSection("koleksiyonum");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.myCollectedBadges}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </nav>
+          </div>
+
+          {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil */}
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => toggleMenu("profile")}
-              className={`w-9 h-9 rounded-full border flex items-center justify-center transition cursor-pointer ${
+              onClick={() => setLang(lang === "tr" ? "en" : "tr")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
                 theme === "dark"
-                  ? "bg-slate-900 border-purple-500/40 text-purple-300 hover:bg-purple-500/20"
-                  : "bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100"
+                  ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-500"
+                  : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
               }`}
-              title={t.myProfile}
             >
-              <User className="w-4 h-4" />
+              <Globe className="w-3.5 h-3.5 text-purple-400" />
+              <span>{lang.toUpperCase()}</span>
             </button>
 
-            {openDropdown === "profile" && (
-              <div className={`absolute right-0 mt-2 w-56 rounded-xl border p-2 backdrop-blur-xl ${dropdownBg}`}>
-                <div className="px-3 py-2 border-b border-slate-700/30 mb-1">
-                  <p className="text-xs font-bold truncate">
-                    {userProfile?.name || (lang === "tr" ? "Misafir Kullanıcı" : "Guest User")}
-                  </p>
-                  <p className="text-[11px] opacity-60 truncate">
-                    {userProfile?.wallet_address
-                      ? `${userProfile.wallet_address.slice(0, 6)}...${userProfile.wallet_address.slice(-4)}`
-                      : lang === "tr"
-                      ? "Cüzdan Bağlı Değil"
-                      : "Wallet Not Connected"}
-                  </p>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className={`p-2 rounded-lg border transition cursor-pointer ${
+                theme === "dark"
+                  ? "bg-slate-900 border-slate-700 text-amber-300 hover:border-purple-500"
+                  : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
+              }`}
+            >
+              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <WalletMultiButton />
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => toggleMenu("profile")}
+                className={`w-9 h-9 rounded-full border flex items-center justify-center transition cursor-pointer ${
+                  theme === "dark"
+                    ? "bg-slate-900 border-purple-500/40 text-purple-300 hover:bg-purple-500/20"
+                    : "bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100"
+                }`}
+              >
+                <User className="w-4 h-4" />
+              </button>
+
+              {openDropdown === "profile" && (
+                <div className={`absolute right-0 mt-2 w-56 rounded-xl border p-2 backdrop-blur-xl ${dropdownBg}`}>
+                  <div className="px-3 py-2 border-b border-slate-700/30 mb-1">
+                    <p className="text-xs font-bold truncate">
+                      {userProfile?.name || (lang === "tr" ? "Misafir Kullanıcı" : "Guest User")}
+                    </p>
+                    <p className="text-[11px] opacity-60 truncate">
+                      {userProfile?.wallet_address
+                        ? `${userProfile.wallet_address.slice(0, 6)}...${userProfile.wallet_address.slice(-4)}`
+                        : lang === "tr"
+                        ? "Cüzdan Bağlı Değil"
+                        : "Wallet Not Connected"}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection("profil-karti")}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
+                    <span>{t.myProfile}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection("koleksiyonum")}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
+                    <span>{t.myCollection}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedUniversity("comu");
+                      scrollToSection("etkinlikler");
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>{t.myUniversity}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection("etkinlikler")}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
+                  >
+                    <Users className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{t.myClubs}</span>
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("profil-karti")}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-                  <span>{t.myProfile}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("koleksiyonum")}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>{t.myCollection}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedUniversity("comu");
-                    scrollToSection("etkinlikler");
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                >
-                  <Building2 className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>{t.myUniversity}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("etkinlikler")}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2 transition cursor-pointer ${itemHover}`}
-                >
-                  <Users className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{t.myClubs}</span>
-                </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* Sol Kenar Paneli (Drawer) */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          {/* Karartılmış arka plan */}
+          <div
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+          />
+
+          {/* Panel Gövdesi */}
+          <aside
+            className={`relative z-10 w-80 max-w-[85vw] h-full p-5 border-r flex flex-col justify-between shadow-2xl ${
+              theme === "dark"
+                ? "bg-slate-950 border-slate-800 text-white"
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
+          >
+            <div>
+              <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-700/30">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-xs">
+                    UB
+                  </div>
+                  <span className="font-bold text-base">{t.managementMenu}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-800/40 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {/* Etkinlik Ekle (Sadece Admin) */}
+                <button
+                  type="button"
+                  onClick={handleGoAddEvent}
+                  className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 cursor-pointer ${
+                    isAdmin
+                      ? theme === "dark"
+                        ? "bg-slate-900 border-purple-500/40 hover:bg-purple-500/15"
+                        : "bg-purple-50/70 border-purple-200 hover:bg-purple-100/70"
+                      : theme === "dark"
+                      ? "bg-slate-900/40 border-slate-800 opacity-65 hover:opacity-90"
+                      : "bg-slate-50 border-slate-200 opacity-70 hover:opacity-95"
+                  }`}
+                >
+                  <div className="p-2 rounded-lg bg-purple-500/20 text-purple-400 shrink-0">
+                    {isAdmin ? <CalendarPlus className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+                  </div>
+                  <div>
+                    <div className="font-semibold text-sm flex items-center gap-1.5">
+                      <span>{t.addEvent}</span>
+                      {!isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700/40">Admin</span>}
+                    </div>
+                    <p className="text-xs opacity-70 mt-0.5">{t.addEventDesc}</p>
+                  </div>
+                </button>
+
+                {/* Sponsorluk Ekle (Admin & Sponsor) */}
+                <button
+                  type="button"
+                  onClick={handleGoAddSponsor}
+                  className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 cursor-pointer ${
+                    canManageSponsor
+                      ? theme === "dark"
+                        ? "bg-slate-900 border-emerald-500/40 hover:bg-emerald-500/15"
+                        : "bg-emerald-50/70 border-emerald-200 hover:bg-emerald-100/70"
+                      : theme === "dark"
+                      ? "bg-slate-900/40 border-slate-800 opacity-65 hover:opacity-90"
+                      : "bg-slate-50 border-slate-200 opacity-70 hover:opacity-95"
+                  }`}
+                >
+                  <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 shrink-0">
+                    {canManageSponsor ? <Gift className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+                  </div>
+                  <div>
+                    <div className="font-semibold text-sm flex items-center gap-1.5">
+                      <span>{t.addSponsor}</span>
+                      {!canManageSponsor && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700/40">Admin / Sponsor</span>
+                      )}
+                    </div>
+                    <p className="text-xs opacity-70 mt-0.5">{t.addSponsorDesc}</p>
+                  </div>
+                </button>
+              </div>
+
+              {/* Yetkisiz Erişim Uyarısı */}
+              {accessDeniedMsg && (
+                <div className="mt-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-400 text-xs leading-relaxed">
+                  {accessDeniedMsg}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-slate-700/30 text-xs opacity-60">
+              {lang === "tr" ? "Mevcut Rol:" : "Current Role:"}{" "}
+              <strong className="uppercase text-purple-400">{role}</strong>
+            </div>
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

@@ -7,6 +7,15 @@ export type ThemeMode = "dark" | "light";
 export type SponsorFilter = "all" | "main" | "event";
 export type BadgeFilter = "all" | "collectible" | "mine";
 
+export interface CustomBadge {
+  key: string;
+  imageUrl: string;
+  trTitle: string;
+  enTitle: string;
+  trDesc: string;
+  enDesc: string;
+}
+
 interface AppSettingsContextType {
   lang: Lang;
   setLang: (lang: Lang) => void;
@@ -21,6 +30,8 @@ interface AppSettingsContextType {
   badgeFilter: BadgeFilter;
   setBadgeFilter: (filter: BadgeFilter) => void;
   resetFilters: () => void;
+  customBadges: CustomBadge[];
+  addCustomBadge: (badge: CustomBadge) => void;
 }
 
 const AppSettingsContext = createContext<AppSettingsContextType | undefined>(undefined);
@@ -32,12 +43,20 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const [sponsorFilter, setSponsorFilter] = useState<SponsorFilter>("all");
   const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>("all");
+  const [customBadges, setCustomBadges] = useState<CustomBadge[]>([]);
 
   useEffect(() => {
     const savedLang = localStorage.getItem("unibadge_lang") as Lang | null;
     const savedTheme = localStorage.getItem("unibadge_theme") as ThemeMode | null;
+    const savedBadges = localStorage.getItem("unibadge_custom_badges");
+
     if (savedLang === "tr" || savedLang === "en") setLangState(savedLang);
     if (savedTheme === "dark" || savedTheme === "light") setThemeState(savedTheme);
+    if (savedBadges) {
+      try {
+        setCustomBadges(JSON.parse(savedBadges));
+      } catch {}
+    }
   }, []);
 
   useEffect(() => {
@@ -62,6 +81,14 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
     setBadgeFilter("all");
   };
 
+  const addCustomBadge = (badge: CustomBadge) => {
+    setCustomBadges((prev) => {
+      const updated = [badge, ...prev.filter((b) => b.key !== badge.key)];
+      localStorage.setItem("unibadge_custom_badges", JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   return (
     <AppSettingsContext.Provider
       value={{
@@ -78,6 +105,8 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
         badgeFilter,
         setBadgeFilter,
         resetFilters,
+        customBadges,
+        addCustomBadge,
       }}
     >
       {children}

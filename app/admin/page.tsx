@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   QrCode,
-  CheckCircle2,
   ShieldCheck,
   Calendar,
   PlusCircle,
@@ -15,19 +13,15 @@ import {
   Loader2,
   Trash2,
   Lock,
-  AlertCircle,
-  Gift,
-  Ticket,
   X,
   Coins,
   RefreshCw,
   Award,
+  Sparkles,
+  Upload,
 } from "lucide-react";
-
-const WalletMultiButton = dynamic(
-  async () => (await import("@solana/wallet-adapter-react-ui")).WalletMultiButton,
-  { ssr: false }
-);
+import Navbar from "../../components/Navbar";
+import { useAppSettings } from "../../context/AppSettingsContext";
 
 interface EventItem {
   id: string;
@@ -56,18 +50,11 @@ interface UserProfile {
   role?: string | null;
 }
 
-interface RewardItem {
-  id: string;
-  title: string;
-  description?: string | null;
-  required_badges: number;
-  required_badge_key?: string | null;
-  active?: boolean;
-}
-
 export default function AdminPage() {
   const { publicKey, signMessage } = useWallet();
   const prevWalletRef = useRef<string | null>(null);
+  const { lang, theme, customBadges, addCustomBadge } = useAppSettings();
+  const isDark = theme === "dark";
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -82,7 +69,7 @@ export default function AdminPage() {
   const [eventBadgeDrafts, setEventBadgeDrafts] = useState<Record<string, string>>({});
   const [updatingBadgeEventId, setUpdatingBadgeEventId] = useState<string | null>(null);
 
-  // Canlı QR Modal / Ekran State'leri
+  // Canlı QR State'leri
   const [activeQrEvent, setActiveQrEvent] = useState<EventItem | null>(null);
   const [claimUrl, setClaimUrl] = useState("");
   const [qrError, setQrError] = useState<string | null>(null);
@@ -107,34 +94,13 @@ export default function AdminPage() {
     text: string;
   } | null>(null);
 
-  // Sponsor Kampanya & Kupon State'leri
-  const [sponsorRewards, setSponsorRewards] = useState<RewardItem[]>([]);
-  const [newRewardTitle, setNewRewardTitle] = useState("");
-  const [newRewardDesc, setNewRewardDesc] = useState("");
-  const [newRewardBadges, setNewRewardBadges] = useState(1);
-  const [newRewardBadgeKey, setNewRewardBadgeKey] = useState("");
-  const [creatingReward, setCreatingReward] = useState(false);
-  const [rewardMsg, setRewardMsg] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  // Sponsor Uygunluk Sorgulama
-  const [selectedRewardId, setSelectedRewardId] = useState("");
-  const [studentAddress, setStudentAddress] = useState("");
-  const [verifyingStudent, setVerifyingStudent] = useState(false);
-  const [verifyError, setVerifyError] = useState<string | null>(null);
-  const [eligibilityResult, setEligibilityResult] = useState<null | {
-    eligible: boolean;
-    badgeCount: number;
-    required_badges: number;
-    coupon_status?: string;
-  }>(null);
-
-  // Sponsor Kupon Kullanma (Redeem)
-  const [couponCodeInput, setCouponCodeInput] = useState("");
-  const [redeemingCoupon, setRedeemingCoupon] = useState(false);
-  const [redeemResult, setRedeemResult] = useState<{
+  // Yeni Rozet Tanımlama Formu
+  const [badgeTrTitle, setBadgeTrTitle] = useState("");
+  const [badgeEnTitle, setBadgeEnTitle] = useState("");
+  const [badgeTrDesc, setBadgeTrDesc] = useState("");
+  const [badgeEnDesc, setBadgeEnDesc] = useState("");
+  const [badgeImageUrl, setBadgeImageUrl] = useState("");
+  const [badgeMsg, setBadgeMsg] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
@@ -185,17 +151,13 @@ export default function AdminPage() {
       } catch {}
       setUserProfile(null);
       setClubs([]);
-      setSponsorRewards([]);
       setActiveQrEvent(null);
       setClaimUrl("");
     };
 
     if (!currentWallet) {
-      if (previousWallet) {
-        logoutSession();
-      } else {
-        setUserProfile(null);
-      }
+      if (previousWallet) logoutSession();
+      else setUserProfile(null);
       return;
     }
 
@@ -217,11 +179,10 @@ export default function AdminPage() {
     }
   }, [publicKey]);
 
-  // Oturum açıldığında kulüpleri ve sponsor kampanyalarını çek
+  // Admin oturumu açıldığında kulüpleri çek
   useEffect(() => {
-    if (!userProfile || (userProfile.role !== "admin" && userProfile.role !== "sponsor")) {
+    if (userProfile?.role !== "admin") {
       setClubs([]);
-      setSponsorRewards([]);
       return;
     }
 
@@ -236,23 +197,11 @@ export default function AdminPage() {
         }
       })
       .catch(() => {});
-
-    fetch("/api/rewards?mine=true")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.rewards)) {
-          setSponsorRewards(data.rewards);
-          if (data.rewards.length > 0) {
-            setSelectedRewardId(data.rewards[0].id);
-          }
-        }
-      })
-      .catch(() => {});
   }, [userProfile]);
 
   const handleAdminLogin = async () => {
     if (!publicKey || !signMessage) {
-      setAuthError("Cüzdan mesaj imzalamayı desteklemiyor.");
+      setAuthError(lang === "tr" ? "Cüzdan mesaj imzalamayı desteklemiyor." : "Wallet does not support signing.");
       return;
     }
 
@@ -261,17 +210,13 @@ export default function AdminPage() {
 
     try {
       const walletAddress = publicKey.toBase58();
-
       const nonceRes = await fetch("/api/auth/nonce", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ wallet_address: walletAddress }),
       });
       const nonceData = await nonceRes.json();
-
-      if (!nonceRes.ok || !nonceData.success) {
-        throw new Error(nonceData.message || "Nonce alınamadı.");
-      }
+      if (!nonceRes.ok || !nonceData.success) throw new Error(nonceData.message || "Nonce alınamadı.");
 
       const encodedMessage = new TextEncoder().encode(nonceData.message);
       const signatureBytes = await signMessage(encodedMessage);
@@ -286,25 +231,98 @@ export default function AdminPage() {
         }),
       });
       const loginData = await loginRes.json();
-
-      if (!loginRes.ok || !loginData.success) {
-        throw new Error(loginData.message || "Giriş doğrulanamadı.");
-      }
+      if (!loginRes.ok || !loginData.success) throw new Error(loginData.message || "Giriş doğrulanamadı.");
 
       setUserProfile(loginData.user);
     } catch (err: unknown) {
       const rawMsg = err instanceof Error ? err.message : "";
-      if (rawMsg.toLowerCase().includes("rejected")) {
-        setAuthError("İmza isteği iptal edildi.");
-      } else {
-        setAuthError(rawMsg || "Oturum açılamadı.");
-      }
+      setAuthError(
+        rawMsg.toLowerCase().includes("rejected")
+          ? lang === "tr"
+            ? "İmza isteği iptal edildi."
+            : "Signature request rejected."
+          : rawMsg || "Oturum açılamadı."
+      );
     } finally {
       setAuthLoading(false);
     }
   };
 
-  // Seçili etkinlik için canlı QR kodunu sunucudan çek
+  // Bilgisayardan görsel seçildiğinde Base64 DataURL'e çevir
+  const handleBadgeFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1.5 * 1024 * 1024) {
+      setBadgeMsg({
+        type: "error",
+        text: lang === "tr" ? "Görsel boyutu 1.5 MB'dan küçük olmalıdır." : "Image must be smaller than 1.5 MB.",
+      });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setBadgeImageUrl(reader.result);
+        setBadgeMsg(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Yeni Rozet Tanımla
+  const handleDefineBadge = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!badgeTrTitle.trim() || !badgeEnTitle.trim() || !badgeImageUrl.trim()) {
+      setBadgeMsg({
+        type: "error",
+        text:
+          lang === "tr"
+            ? "Lütfen Türkçe ad, İngilizce ad ve rozet görselini girin."
+            : "Please enter Turkish name, English name, and badge image.",
+      });
+      return;
+    }
+
+    const generatedKey = badgeEnTitle
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "");
+
+    const finalKey = generatedKey || `badge_${Date.now()}`;
+
+    addCustomBadge({
+      key: finalKey,
+      imageUrl: badgeImageUrl.trim(),
+      trTitle: badgeTrTitle.trim(),
+      enTitle: badgeEnTitle.trim(),
+      trDesc: badgeTrDesc.trim() || "UniBadge Topluluk Rozeti",
+      enDesc: badgeEnDesc.trim() || "UniBadge Community Badge",
+    });
+
+    setSelectedBadgeKey(finalKey);
+    setBadgeTrTitle("");
+    setBadgeEnTitle("");
+    setBadgeTrDesc("");
+    setBadgeEnDesc("");
+    setBadgeImageUrl("");
+    setBadgeMsg({
+      type: "success",
+      text:
+        lang === "tr"
+          ? `"${finalKey}" rozeti tanımlandı! Artık hem ana sayfa kataloğunda hem de etkinlik listesinde seçilebilir.`
+          : `Badge "${finalKey}" defined! It is now available in the homepage catalog and event selectors.`,
+    });
+  };
+
+  // Tüm rozet seçenekleri (Backend kataloğu + Admin'in yeni tanımladıkları)
+  const combinedBadgeKeys = Array.from(
+    new Set([
+      ...badgeCatalog.map((b) => b.badge_key),
+      ...customBadges.map((b) => b.key),
+    ])
+  );
+
   const handleOpenLiveQr = async (ev: EventItem) => {
     window.scrollTo({ top: 0, behavior: "smooth" });
     setActiveQrEvent(ev);
@@ -319,13 +337,7 @@ export default function AdminPage() {
       if (res.ok && data.success && data.claim_path) {
         setClaimUrl(`${origin}${data.claim_path}`);
       } else {
-        setQrError(
-          data.message === "Unauthorized"
-            ? "QR kodunu görmek için önce cüzdanınızla oturum açmalısınız."
-            : data.message === "Admin access required" || data.message === "Club access denied"
-            ? "Bu etkinliğin QR kodunu açmak için ilgili kulübün yöneticisi (admin) olmalısınız."
-            : data.message || "QR kodu alınamadı."
-        );
+        setQrError(data.message || "QR kodu alınamadı.");
       }
     } catch {
       setQrError("QR servisine bağlanılamadı.");
@@ -334,7 +346,6 @@ export default function AdminPage() {
     }
   };
 
-  // Mevcut etkinliğin rozetini güncelle (PATCH /api/events)
   const handleUpdateEventBadge = async (ev: EventItem) => {
     const newBadgeKey = eventBadgeDrafts[ev.id];
     if (!newBadgeKey) {
@@ -349,25 +360,12 @@ export default function AdminPage() {
       const res = await fetch("/api/events", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          event_id: ev.id,
-          badge_key: newBadgeKey,
-        }),
+        body: JSON.stringify({ event_id: ev.id, badge_key: newBadgeKey }),
       });
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        const rawMsg = data.message || "";
-        if (
-          rawMsg.toLowerCase().includes("attendance") ||
-          rawMsg.toLowerCase().includes("started") ||
-          rawMsg.toLowerCase().includes("open")
-        ) {
-          throw new Error(
-            `"${ev.title}" etkinliğinin yoklaması başladığı veya tamamlandığı için rozeti değiştirilemez.`
-          );
-        }
-        throw new Error(rawMsg || "Etkinlik rozeti güncellenemedi.");
+        throw new Error(data.message || "Etkinlik rozeti güncellenemedi.");
       }
 
       setEvents((prev) =>
@@ -378,18 +376,15 @@ export default function AdminPage() {
         text: `"${ev.title}" etkinliğinin rozeti "${newBadgeKey}" olarak güncellendi!`,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Rozet güncellenemedi.";
-      setListMessage({ type: "error", text: msg });
+      setListMessage({ type: "error", text: err instanceof Error ? err.message : "Rozet güncellenemedi." });
     } finally {
       setUpdatingBadgeEventId(null);
     }
   };
 
-  // Bekleyen depozito ve iadeleri blokzincir ile uzlaştır (POST /api/deposits/reconcile)
   const handleReconcileDeposits = async (ev: EventItem) => {
     setReconcilingEventId(ev.id);
     setListMessage(null);
-
     try {
       const res = await fetch("/api/deposits/reconcile", {
         method: "POST",
@@ -397,10 +392,7 @@ export default function AdminPage() {
         body: JSON.stringify({ event_id: ev.id }),
       });
       const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Depozito ve iadeler güncellenemedi.");
-      }
+      if (!res.ok || !data.success) throw new Error(data.message || "Depozito ve iadeler güncellenemedi.");
 
       const count = Array.isArray(data.results) ? data.results.length : 0;
       setListMessage({
@@ -411,8 +403,7 @@ export default function AdminPage() {
             : `"${ev.title}" için bekleyen depozito veya iade işlemi bulunmuyor.`,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Uzlaştırma işlemi başarısız.";
-      setListMessage({ type: "error", text: msg });
+      setListMessage({ type: "error", text: err instanceof Error ? err.message : "Uzlaştırma başarısız." });
     } finally {
       setReconcilingEventId(null);
     }
@@ -421,30 +412,14 @@ export default function AdminPage() {
   const handleDistributeNoShow = async (ev: EventItem) => {
     setDistributingEventId(ev.id);
     setListMessage(null);
-
     try {
       const res = await fetch("/api/events/distribute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ event_id: ev.id }),
       });
-
-      const contentType = res.headers.get("content-type") || "";
-      if (!contentType.includes("application/json")) {
-        throw new Error(`Sunucu beklenmeyen bir yanıt döndürdü (HTTP ${res.status}).`);
-      }
-
       const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        const rawMessage = data.message || "";
-        if (rawMessage.includes("No attendees")) {
-          throw new Error(
-            "Bu etkinlikte QR okutan katılımcı bulunmadığı için dağıtım yapılamadı (fonlar inceleme için kasada tutuldu)."
-          );
-        }
-        throw new Error(rawMessage || "Gelmeyenlerin payı dağıtılamadı.");
-      }
+      if (!res.ok || !data.success) throw new Error(data.message || "Dağıtım başarısız.");
 
       const payoutCount = Array.isArray(data.payouts) ? data.payouts.length : 0;
       setListMessage({
@@ -452,11 +427,10 @@ export default function AdminPage() {
         text:
           payoutCount > 0
             ? `"${ev.title}" için gelmeyenlerin havuzu ${payoutCount} katılımcıya dağıtıldı!`
-            : `"${ev.title}" dağıtım kontrolü tamamlandı (yeni bekleyen dağıtım kaydı yok).`,
+            : `"${ev.title}" dağıtım kontrolü tamamlandı.`,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Dağıtım işlemi başarısız.";
-      setListMessage({ type: "error", text: msg });
+      setListMessage({ type: "error", text: err instanceof Error ? err.message : "Dağıtım başarısız." });
     } finally {
       setDistributingEventId(null);
     }
@@ -465,35 +439,19 @@ export default function AdminPage() {
   const handleDeleteEvent = async (ev: EventItem) => {
     setDeletingEventId(ev.id);
     setListMessage(null);
-
     try {
-      const res = await fetch(`/api/events?id=${encodeURIComponent(ev.id)}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(`/api/events?id=${encodeURIComponent(ev.id)}`, { method: "DELETE" });
       const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        const rawMsg = data.message || "";
-        if (rawMsg.includes("deletion is blocked") || res.status === 409) {
-          throw new Error(
-            `"${ev.title}" etkinliğinde katılım/depozito kaydı bulunduğu veya etkinlik açık olduğu için silinemez.`
-          );
-        }
-        throw new Error(rawMsg || "Etkinlik silinemedi.");
-      }
+      if (!res.ok || !data.success) throw new Error(data.message || "Etkinlik silinemedi.");
 
       setEvents((prev) => prev.filter((item) => item.id !== ev.id));
       if (activeQrEvent?.id === ev.id) {
         setActiveQrEvent(null);
         setClaimUrl("");
       }
-      setListMessage({
-        type: "success",
-        text: `"${ev.title}" etkinliği silindi.`,
-      });
+      setListMessage({ type: "success", text: `"${ev.title}" etkinliği silindi.` });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Etkinlik silinemedi.";
-      setListMessage({ type: "error", text: msg });
+      setListMessage({ type: "error", text: err instanceof Error ? err.message : "Etkinlik silinemedi." });
     } finally {
       setDeletingEventId(null);
     }
@@ -519,10 +477,7 @@ export default function AdminPage() {
         }),
       });
       const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Etkinlik oluşturulamadı.");
-      }
+      if (!res.ok || !data.success) throw new Error(data.message || "Etkinlik oluşturulamadı.");
 
       const created: EventItem = data.event;
       setEvents((prev) => [created, ...prev]);
@@ -535,129 +490,12 @@ export default function AdminPage() {
       setNewDate("");
       setCreateMessage({
         type: "success",
-        text: `"${created.title}" etkinliği oluşturuldu! Aşağıdaki listeden QR kodunu açabilirsiniz.`,
+        text: `"${created.title}" etkinliği oluşturuldu!`,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Bir hata oluştu.";
-      setCreateMessage({ type: "error", text: msg });
+      setCreateMessage({ type: "error", text: err instanceof Error ? err.message : "Bir hata oluştu." });
     } finally {
       setCreatingEvent(false);
-    }
-  };
-
-  // Yeni Sponsor Kampanyası Oluşturma
-  const handleCreateReward = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRewardTitle.trim()) return;
-
-    setCreatingReward(true);
-    setRewardMsg(null);
-
-    try {
-      const res = await fetch("/api/rewards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: newRewardTitle.trim(),
-          description: newRewardDesc.trim(),
-          required_badges: Number(newRewardBadges) || 1,
-          required_badge_key: newRewardBadgeKey || null,
-        }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success || !data.reward) {
-        throw new Error(data.message || "Kampanya oluşturulamadı.");
-      }
-
-      setSponsorRewards((prev) => [data.reward, ...prev]);
-      if (!selectedRewardId) {
-        setSelectedRewardId(data.reward.id);
-      }
-      setNewRewardTitle("");
-      setNewRewardDesc("");
-      setNewRewardBadges(1);
-      setNewRewardBadgeKey("");
-      setRewardMsg({
-        type: "success",
-        text: `"${data.reward.title}" sponsor kampanyası yayınlandı!`,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Kampanya oluşturulamadı.";
-      setRewardMsg({ type: "error", text: msg });
-    } finally {
-      setCreatingReward(false);
-    }
-  };
-
-  // Gerçek Sponsor Uygunluk Sorgulama
-  const handleVerifyEligibility = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!studentAddress.trim() || !selectedRewardId) return;
-
-    setVerifyingStudent(true);
-    setVerifyError(null);
-    setEligibilityResult(null);
-
-    try {
-      const res = await fetch("/api/rewards/eligibility", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reward_id: selectedRewardId,
-          wallet_address: studentAddress.trim(),
-        }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Doğrulama şu an kullanılamıyor.");
-      }
-
-      setEligibilityResult({
-        eligible: Boolean(data.eligible),
-        badgeCount: Number(data.badgeCount ?? 0),
-        required_badges: Number(data.required_badges ?? 1),
-        coupon_status: data.coupon_status,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Doğrulama şu an kullanılamıyor.";
-      setVerifyError(msg);
-    } finally {
-      setVerifyingStudent(false);
-    }
-  };
-
-  // Tek Kullanımlık Sponsor Kupon Kodu Bozdurma
-  const handleRedeemCoupon = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!couponCodeInput.trim()) return;
-
-    setRedeemingCoupon(true);
-    setRedeemResult(null);
-
-    try {
-      const res = await fetch("/api/coupons/redeem", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: couponCodeInput.trim() }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Kupon doğrulanamadı veya daha önce kullanılmış.");
-      }
-
-      setCouponCodeInput("");
-      setRedeemResult({
-        type: "success",
-        text: "Kupon başarıyla doğrulandı ve kullanıldı (used) olarak işaretlendi!",
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Kupon bozdurma başarısız.";
-      setRedeemResult({ type: "error", text: msg });
-    } finally {
-      setRedeemingCoupon(false);
     }
   };
 
@@ -669,68 +507,61 @@ export default function AdminPage() {
 
     if (now < openMs) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
-          Yaklaşan
+        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30">
+          {lang === "tr" ? "Yaklaşan" : "Upcoming"}
         </span>
       );
     }
     if (now <= closeMs) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-          Yoklama Aktif
+        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+          {lang === "tr" ? "Yoklama Aktif" : "Check-in Open"}
         </span>
       );
     }
     return (
-      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400">
-        Tamamlandı
+      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-500/20 text-slate-400">
+        {lang === "tr" ? "Tamamlandı" : "Completed"}
       </span>
     );
   };
 
-  const isAuthorizedRole =
-    userProfile?.role === "admin" || userProfile?.role === "sponsor";
+  const isAdmin = userProfile?.role === "admin";
+  const cardSurface = isDark
+    ? "bg-slate-900/85 border-slate-800 text-white backdrop-blur-md"
+    : "bg-white border-slate-200 text-slate-900 shadow-sm";
+  const inputSurface = isDark
+    ? "bg-slate-950 border-slate-700 text-white focus:border-purple-500"
+    : "bg-slate-50 border-slate-300 text-slate-900 focus:border-purple-500";
+  const mutedText = isDark ? "text-slate-400" : "text-slate-600";
 
   return (
-    <main className="min-h-screen bg-transparent text-white p-8">
-      <div className="max-w-6xl mx-auto">
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-6 pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-6">
-            <Link
-              href="/"
-              className="text-xl font-bold text-purple-400 hover:text-purple-300 transition"
-            >
-              ÇOMÜ Badge
-            </Link>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-purple-400 transition"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Ana Sayfa</span>
-            </Link>
-          </div>
-          <WalletMultiButton />
-        </div>
+    <div className="min-h-screen bg-transparent">
+      <Navbar userProfile={userProfile} clubs={clubs} />
 
+      <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
         {/* Oturum Durum Çubuğu */}
-        <div className="mb-8 p-4 bg-slate-900 border border-slate-800 rounded-xl flex flex-wrap items-center justify-between gap-4">
+        <div className={`mb-8 p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${cardSurface}`}>
           <div className="text-sm">
             {!publicKey ? (
-              <span className="text-slate-400">
-                Kulüp yöneticisi veya sponsor işlemlerini yapmak için cüzdanınızı bağlayın.
+              <span className={mutedText}>
+                {lang === "tr"
+                  ? "Etkinlik ve rozet yönetimi için yönetici cüzdanınızı bağlayın."
+                  : "Connect your admin wallet to manage events and badges."}
               </span>
             ) : userProfile ? (
-              <div className="flex items-center gap-2 text-green-400 font-medium">
+              <div className="flex items-center gap-2 text-emerald-500 font-medium">
                 <ShieldCheck className="w-4 h-4" />
                 <span>
-                  Oturum Açık ({userProfile.name || userProfile.wallet_address.slice(0, 8) + "..."}) — Rol:{" "}
+                  {userProfile.name || userProfile.wallet_address.slice(0, 8) + "..."} —{" "}
                   <strong className="uppercase">{userProfile.role || "student"}</strong>
                 </span>
               </div>
             ) : (
-              <span className="text-amber-300">
-                Cüzdan bağlandı. Yönetim ve sponsor API&apos;leri için imza ile oturum açın.
+              <span className="text-amber-400">
+                {lang === "tr"
+                  ? "Cüzdan bağlandı. Yönetim paneli için imza ile oturum açın."
+                  : "Wallet connected. Sign to authenticate."}
               </span>
             )}
             {authError && <p className="text-xs text-red-400 mt-1">{authError}</p>}
@@ -742,106 +573,97 @@ export default function AdminPage() {
               disabled={authLoading}
               className="inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg transition cursor-pointer"
             >
-              {authLoading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>İmza Bekleniyor...</span>
-                </>
-              ) : (
-                <span>Cüzdanı İmzala ve Giriş Yap</span>
-              )}
+              {authLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+              <span>{lang === "tr" ? "Cüzdanı İmzala ve Giriş Yap" : "Sign Wallet & Login"}</span>
             </button>
           )}
         </div>
 
-        {/* Öğrenci Rolü Koruması */}
-        {userProfile && !isAuthorizedRole ? (
-          <div className="p-8 bg-slate-900 border border-amber-500/40 rounded-2xl text-center space-y-4">
+        {/* Sadece Admin Koruması */}
+        {!isAdmin ? (
+          <div className={`p-8 border border-amber-500/40 rounded-2xl text-center space-y-4 ${cardSurface}`}>
             <Lock className="w-10 h-10 text-amber-400 mx-auto" />
-            <h1 className="text-xl font-bold text-white">Yetkisiz Erişim</h1>
-            <p className="text-sm text-slate-400 max-w-md mx-auto">
-              Bu yönetim paneli yalnızca yetkili{" "}
-              <strong className="text-slate-200">Topluluk Yöneticileri (Admin)</strong> ve{" "}
-              <strong className="text-slate-200">Sponsor</strong> hesapları içindir. Öğrenci hesabınızla etkinliklere ana sayfadan katılabilirsiniz.
+            <h1 className="text-xl font-bold">
+              {lang === "tr" ? "Erişiminiz Yok (Sadece Admin)" : "Access Denied (Admin Only)"}
+            </h1>
+            <p className={`text-sm max-w-md mx-auto ${mutedText}`}>
+              {lang === "tr"
+                ? "Etkinlik ekleme ve rozet tanımlama paneline yalnızca Admin yetkisine sahip hesaplar girebilir. Sponsorluk işlemleri için sol menüden Sponsorluk Ekle sayfasına geçebilirsiniz."
+                : "Only Admin accounts can access event and badge management. For sponsorship tools, use Add Sponsorship from the left sidebar."}
             </p>
             <Link
               href="/"
               className="inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-5 py-2.5 rounded-xl transition"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Ana Sayfaya Dön</span>
+              <span>{lang === "tr" ? "Ana Sayfaya Dön" : "Back to Home"}</span>
             </Link>
           </div>
         ) : (
           <>
             <h1 className="text-2xl font-bold text-purple-400 mb-2">
-              Topluluk & Sponsor Yönetim Paneli
+              {lang === "tr" ? "Etkinlik & Rozet Yönetim Paneli" : "Event & Badge Admin Panel"}
             </h1>
-            <p className="text-slate-400 mb-8 text-sm">
-              Etkinlik oluşturun, mevcut etkinliklerin rozet tasarımlarını düzenleyin, canlı QR ekranını yansıtın ve sponsor kuponlarını doğrulayın.
+            <p className={`mb-8 text-sm ${mutedText}`}>
+              {lang === "tr"
+                ? "Yeni etkinlik oluşturun, yeni rozet tanımlayın, canlı QR ekranını yansıtın ve depozito işlemlerini yönetin."
+                : "Create events, define new badges, open live QR check-in screens, and manage deposits."}
             </p>
 
-            {/* Canlı QR Ekranı Kutusu */}
+            {/* Canlı QR Ekranı */}
             {activeQrEvent && (
-              <div className="mb-8 bg-slate-900 border-2 border-purple-500/60 rounded-2xl p-6 shadow-2xl">
+              <div className={`mb-8 border-2 border-purple-500/60 rounded-2xl p-6 shadow-2xl ${cardSurface}`}>
                 <div className="flex items-center justify-between gap-4 mb-4">
-                  <div className="flex items-center gap-2 text-purple-300 font-bold">
+                  <div className="flex items-center gap-2 text-purple-400 font-bold">
                     <QrCode className="w-5 h-5" />
-                    <span>Canlı Katılım QR Ekranı — {activeQrEvent.title}</span>
+                    <span>Canlı Katılım QR — {activeQrEvent.title}</span>
                   </div>
                   <button
                     onClick={() => {
                       setActiveQrEvent(null);
                       setClaimUrl("");
                     }}
-                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white bg-slate-800 px-3 py-1.5 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg cursor-pointer"
                   >
                     <X className="w-4 h-4" />
-                    <span>Ekranı Kapat</span>
+                    <span>{lang === "tr" ? "Kapat" : "Close"}</span>
                   </button>
                 </div>
 
                 {loadingQr ? (
-                  <div className="flex flex-col items-center justify-center bg-slate-950 rounded-xl p-10">
+                  <div className="flex flex-col items-center justify-center rounded-xl p-10">
                     <Loader2 className="w-8 h-8 text-purple-400 animate-spin mb-2" />
-                    <p className="text-xs text-slate-400">QR yetkisi doğrulanıyor...</p>
                   </div>
                 ) : claimUrl ? (
                   <div className="flex flex-col items-center bg-white p-8 rounded-xl">
                     <QRCodeSVG value={claimUrl} size={230} />
                     <p className="text-slate-900 font-bold text-base mt-4">{activeQrEvent.title}</p>
-                    <p className="text-slate-500 text-xs mt-1">
-                      Öğrenciler etkinlik sayfasından kameralarını açarak bu kodu okutabilir.
-                    </p>
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center bg-slate-950 border border-amber-500/40 rounded-xl p-8 text-center">
-                    <Lock className="w-8 h-8 text-amber-400 mb-2" />
-                    <p className="text-amber-300 text-sm font-medium max-w-md">
-                      {qrError || "Bu QR kodunu açmak için yetkili kulüp yöneticisi oturumu gereklidir."}
-                    </p>
-                  </div>
+                  <div className="p-6 text-center text-amber-400 text-sm">{qrError}</div>
                 )}
               </div>
             )}
 
-            {/* Üst Bölüm: 1. Yeni Etkinlik Ekleme & 2. Sponsor İşlemleri */}
+            {/* Üst İkili Grid: 1. Yeni Etkinlik Ekle & 2. Yeni Rozet Tanımla */}
             <div className="grid md:grid-cols-2 gap-8 mb-10">
-              {/* Sol: Yeni Kampüs Etkinliği Ekle */}
-              <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
+              {/* Sol: Yeni Etkinlik Ekle */}
+              <div className={`p-6 rounded-xl border ${cardSurface}`}>
                 <div className="flex items-center gap-2 mb-4 text-purple-400 font-semibold">
                   <PlusCircle className="w-5 h-5" />
-                  <h2>1. Yeni Kampüs Etkinliği Ekle</h2>
+                  <h2>{lang === "tr" ? "1. Yeni Kampüs Etkinliği Ekle" : "1. Add New Campus Event"}</h2>
                 </div>
 
                 <form onSubmit={handleCreateEvent} className="space-y-4">
                   {clubs.length > 0 && (
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">Kulüp Seçimi</label>
+                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                        {lang === "tr" ? "Kulüp Seçimi" : "Club"}
+                      </label>
                       <select
                         value={selectedClubId}
                         onChange={(e) => setSelectedClubId(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
                       >
                         {clubs.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -853,43 +675,45 @@ export default function AdminPage() {
                   )}
 
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Etkinlik Başlığı</label>
+                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                      {lang === "tr" ? "Etkinlik Başlığı" : "Event Title"}
+                    </label>
                     <input
                       type="text"
                       required
-                      placeholder="Örn: Solana Geliştirici Buluşması"
+                      placeholder={lang === "tr" ? "Örn: Solana Geliştirici Buluşması" : "e.g. Solana Dev Meetup"}
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">
-                      Etkinlik Başlangıç Tarih ve Saati
+                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                      {lang === "tr" ? "Başlangıç Tarih ve Saati" : "Start Date & Time"}
                     </label>
                     <input
                       type="datetime-local"
                       required
                       value={newDate}
                       onChange={(e) => setNewDate(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
                     />
                   </div>
 
-                  {badgeCatalog.length > 0 && (
+                  {combinedBadgeKeys.length > 0 && (
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">
-                        Verilecek cNFT Rozet Tasarımı
+                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                        {lang === "tr" ? "Verilecek cNFT Rozet Tasarımı" : "cNFT Badge Design"}
                       </label>
                       <select
                         value={selectedBadgeKey}
                         onChange={(e) => setSelectedBadgeKey(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
                       >
-                        {badgeCatalog.map((b) => (
-                          <option key={b.badge_key} value={b.badge_key}>
-                            {b.badge_key}
+                        {combinedBadgeKeys.map((key) => (
+                          <option key={key} value={key}>
+                            {key}
                           </option>
                         ))}
                       </select>
@@ -897,13 +721,14 @@ export default function AdminPage() {
                   )}
 
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Açıklama</label>
+                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                      {lang === "tr" ? "Açıklama" : "Description"}
+                    </label>
                     <textarea
                       rows={2}
-                      placeholder="Etkinlik hakkında kısa bilgi..."
                       value={newDescription}
                       onChange={(e) => setNewDescription(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
                     />
                   </div>
 
@@ -912,14 +737,8 @@ export default function AdminPage() {
                     disabled={creatingEvent}
                     className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    {creatingEvent ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Kaydediliyor...</span>
-                      </>
-                    ) : (
-                      <span>Etkinliği Oluştur</span>
-                    )}
+                    {creatingEvent && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>{lang === "tr" ? "Etkinliği Oluştur" : "Create Event"}</span>
                   </button>
                 </form>
 
@@ -927,8 +746,8 @@ export default function AdminPage() {
                   <div
                     className={`mt-4 p-3 rounded-lg text-xs border ${
                       createMessage.type === "success"
-                        ? "bg-green-950/50 border-green-500/40 text-green-300"
-                        : "bg-red-950/50 border-red-500/40 text-red-300"
+                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
+                        : "bg-red-500/15 border-red-500/40 text-red-400"
                     }`}
                   >
                     {createMessage.text}
@@ -936,154 +755,144 @@ export default function AdminPage() {
                 )}
               </div>
 
-              {/* Sağ: Sponsor Kupon Bozdurma & Uygunluk Doğrulama */}
-              <div className="space-y-6">
-                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-                  <div className="flex items-center gap-2 mb-4 text-emerald-400 font-semibold">
-                    <Ticket className="w-5 h-5" />
-                    <h2>2. Sponsor Kupon Kodu Kullan (Redeem)</h2>
-                  </div>
-
-                  <form onSubmit={handleRedeemCoupon} className="space-y-3">
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">
-                        Öğrencinin Gösterdiği Kupon Kodu
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Örn: CPN-9F3A..."
-                        value={couponCodeInput}
-                        onChange={(e) => setCouponCodeInput(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={redeemingCoupon}
-                      className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition cursor-pointer"
-                    >
-                      {redeemingCoupon ? "Kupon İşleniyor..." : "Kuponu Doğrula ve Kullan"}
-                    </button>
-                  </form>
-
-                  {redeemResult && (
-                    <div
-                      className={`mt-3 p-3 rounded-lg text-xs border ${
-                        redeemResult.type === "success"
-                          ? "bg-green-950/50 border-green-500/40 text-green-300"
-                          : "bg-red-950/50 border-red-500/40 text-red-300"
-                      }`}
-                    >
-                      {redeemResult.text}
-                    </div>
-                  )}
+              {/* Sağ: Yeni Rozet Tanımla (TR & EN + Görsel) */}
+              <div className={`p-6 rounded-xl border ${cardSurface}`}>
+                <div className="flex items-center gap-2 mb-4 text-indigo-400 font-semibold">
+                  <Sparkles className="w-5 h-5" />
+                  <h2>{lang === "tr" ? "2. Yeni Rozet Tanımla" : "2. Define New Badge"}</h2>
                 </div>
 
-                <div className="bg-slate-900 p-6 rounded-xl border border-slate-800">
-                  <div className="flex items-center gap-2 mb-4 text-green-400 font-semibold">
-                    <ShieldCheck className="w-5 h-5" />
-                    <h2>3. Öğrenci Kampanya Uygunluğu</h2>
-                  </div>
-
-                  <form onSubmit={handleVerifyEligibility} className="space-y-3">
+                <form onSubmit={handleDefineBadge} className="space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">Kampanya Seçin</label>
-                      <select
-                        value={selectedRewardId}
-                        onChange={(e) => setSelectedRewardId(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-green-500"
-                      >
-                        {sponsorRewards.length === 0 && (
-                          <option value="">Sponsor kampanyası bulunamadı</option>
-                        )}
-                        {sponsorRewards.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.title} (Min. {r.required_badges} Rozet)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">
-                        Öğrenci Cüzdan Adresi
+                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                        {lang === "tr" ? "Rozet Adı (Türkçe)" : "Badge Name (Turkish)"}
                       </label>
                       <input
                         type="text"
                         required
-                        placeholder="Örn: A9VDvk1m..."
-                        value={studentAddress}
-                        onChange={(e) => setStudentAddress(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-green-500"
+                        placeholder="Örn: Yapay Zeka Zirvesi"
+                        value={badgeTrTitle}
+                        onChange={(e) => setBadgeTrTitle(e.target.value)}
+                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
                       />
                     </div>
-
-                    <button
-                      type="submit"
-                      disabled={verifyingStudent || !selectedRewardId}
-                      className="w-full bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition cursor-pointer"
-                    >
-                      {verifyingStudent ? "Sorgulanıyor..." : "Uygunluğu Sorgula"}
-                    </button>
-                  </form>
-
-                  {verifyError && (
-                    <div className="mt-3 p-3 bg-amber-950/50 border border-amber-500/40 rounded-lg flex items-center gap-2 text-xs text-amber-300">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{verifyError}</span>
+                    <div>
+                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                        {lang === "tr" ? "Rozet Adı (İngilizce)" : "Badge Name (English)"}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. AI Summit 2026"
+                        value={badgeEnTitle}
+                        onChange={(e) => setBadgeEnTitle(e.target.value)}
+                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                      />
                     </div>
-                  )}
+                  </div>
 
-                  {eligibilityResult && (
-                    <div
-                      className={`mt-4 p-4 border rounded-lg ${
-                        eligibilityResult.eligible
-                          ? "bg-green-950/50 border-green-500/40"
-                          : "bg-slate-950 border-slate-800"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 font-semibold mb-1 text-sm">
-                        {eligibilityResult.eligible ? (
-                          <>
-                            <CheckCircle2 className="w-5 h-5 text-green-400" />
-                            <span className="text-green-400">Kampanyaya Uygun!</span>
-                          </>
-                        ) : (
-                          <>
-                            <AlertCircle className="w-5 h-5 text-amber-400" />
-                            <span className="text-amber-300">Yetersiz Rozet</span>
-                          </>
-                        )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                        {lang === "tr" ? "Kısa Açıklama (TR)" : "Short Desc (TR)"}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Teknoloji Zirvesi Rozeti"
+                        value={badgeTrDesc}
+                        onChange={(e) => setBadgeTrDesc(e.target.value)}
+                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                      />
+                    </div>
+                    <div>
+                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                        {lang === "tr" ? "Kısa Açıklama (EN)" : "Short Desc (EN)"}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Tech Summit Badge"
+                        value={badgeEnDesc}
+                        onChange={(e) => setBadgeEnDesc(e.target.value)}
+                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                      {lang === "tr" ? "Rozet Görseli (URL/IPFS veya Dosya Yükle)" : "Badge Image (URL/IPFS or Upload)"}
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="https://... veya ipfs://..."
+                        value={badgeImageUrl.startsWith("data:") ? "(Yerel görsel seçildi)" : badgeImageUrl}
+                        onChange={(e) => setBadgeImageUrl(e.target.value)}
+                        className={`flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                      />
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{lang === "tr" ? "Yükle" : "Upload"}</span>
+                        <input type="file" accept="image/*" onChange={handleBadgeFileUpload} className="hidden" />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Canlı Rozet Önizlemesi */}
+                  {badgeImageUrl && (
+                    <div className="flex items-center gap-3 p-2.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10">
+                      <div className="w-12 h-12 rounded-full bg-slate-900 p-1 flex items-center justify-center overflow-hidden shrink-0">
+                        <img src={badgeImageUrl} alt="Preview" className="w-full h-full object-contain" />
                       </div>
-                      <p className="text-xs text-slate-300">
-                        Kazanılmış Rozet: <strong>{eligibilityResult.badgeCount}</strong> / Gerekli:{" "}
-                        <strong>{eligibilityResult.required_badges}</strong>
-                      </p>
+                      <div className="text-xs">
+                        <p className="font-bold">{badgeTrTitle || "TR Ad"} / {badgeEnTitle || "EN Name"}</p>
+                        <p className="opacity-70">{lang === "tr" ? "Önizleme hazır" : "Preview ready"}</p>
+                      </div>
                     </div>
                   )}
-                </div>
+
+                  <button
+                    type="submit"
+                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg text-sm transition cursor-pointer"
+                  >
+                    {lang === "tr" ? "Yeni Rozeti Tanımla" : "Save New Badge"}
+                  </button>
+                </form>
+
+                {badgeMsg && (
+                  <div
+                    className={`mt-4 p-3 rounded-lg text-xs border ${
+                      badgeMsg.type === "success"
+                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
+                        : "bg-red-500/15 border-red-500/40 text-red-400"
+                    }`}
+                  >
+                    {badgeMsg.text}
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Alt Bölüm: Yönetilen Etkinlikler Listesi, Rozet Düzenleme, Depozito Uzlaştırma & No-Show Dağıtımı */}
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 mb-10">
+            {/* Alt Bölüm: Kayıtlı Etkinlikler Listesi */}
+            <div className={`border rounded-xl p-6 ${cardSurface}`}>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
                 <div className="flex items-center gap-2 text-purple-400 font-semibold">
                   <Calendar className="w-5 h-5" />
-                  <h2>Kayıtlı Etkinlikler, Rozet Atama &amp; Depozito Yönetimi ({events.length})</h2>
+                  <h2>
+                    {lang === "tr"
+                      ? `Kayıtlı Etkinlikler, Rozet Atama & Depozito Yönetimi (${events.length})`
+                      : `Events, Badge Assignment & Deposit Management (${events.length})`}
+                  </h2>
                 </div>
-                <span className="text-xs text-slate-400">
-                  Başlamamış etkinliklerin rozet tasarımını değiştirebilir, canlı QR açabilir ve iadeleri yönetebilirsiniz.
-                </span>
               </div>
 
               {listMessage && (
                 <div
                   className={`mb-4 p-3 rounded-lg text-xs border ${
                     listMessage.type === "success"
-                      ? "bg-green-950/50 border-green-500/40 text-green-300"
-                      : "bg-red-950/50 border-red-500/40 text-red-300"
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
+                      : "bg-red-500/15 border-red-500/40 text-red-400"
                   }`}
                 >
                   {listMessage.text}
@@ -1091,7 +900,7 @@ export default function AdminPage() {
               )}
 
               {events.length > 0 ? (
-                <div className="divide-y divide-slate-800">
+                <div className="divide-y divide-slate-700/30">
                   {events.map((ev) => {
                     const draftValue = eventBadgeDrafts[ev.id] ?? ev.badge_key ?? "";
                     const isDirty = draftValue !== (ev.badge_key || "");
@@ -1103,24 +912,15 @@ export default function AdminPage() {
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-semibold text-white text-sm truncate">
-                              {ev.title}
-                            </h3>
+                            <h3 className="font-semibold text-sm truncate">{ev.title}</h3>
                             {getEventStatusBadge(ev.event_date)}
-                            {ev.badge_key ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                                <Award className="w-3 h-3" />
-                                <span>{ev.badge_key}</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700">
-                                <Award className="w-3 h-3" />
-                                <span>Rozet Yok</span>
-                              </span>
-                            )}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-500/15 text-purple-400 border border-purple-500/30">
+                              <Award className="w-3 h-3" />
+                              <span>{ev.badge_key || (lang === "tr" ? "Rozet Yok" : "No Badge")}</span>
+                            </span>
                           </div>
-                          <p className="text-xs text-slate-400">
-                            {new Date(ev.event_date).toLocaleString("tr-TR", {
+                          <p className={`text-xs ${mutedText}`}>
+                            {new Date(ev.event_date).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
                               dateStyle: "medium",
                               timeStyle: "short",
                             })}
@@ -1129,42 +929,29 @@ export default function AdminPage() {
                         </div>
 
                         <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0">
-                          {/* Rozet Seçme ve Güncelleme */}
-                          {badgeCatalog.length > 0 && (
-                            <div className="inline-flex items-center gap-1 bg-slate-950 border border-slate-700 rounded-lg p-1">
+                          {combinedBadgeKeys.length > 0 && (
+                            <div className={`inline-flex items-center gap-1 border rounded-lg p-1 ${inputSurface}`}>
                               <select
                                 value={draftValue}
                                 onChange={(e) =>
-                                  setEventBadgeDrafts((prev) => ({
-                                    ...prev,
-                                    [ev.id]: e.target.value,
-                                  }))
+                                  setEventBadgeDrafts((prev) => ({ ...prev, [ev.id]: e.target.value }))
                                 }
-                                aria-label={`${ev.title} rozet seçimi`}
-                                className="bg-transparent text-xs text-slate-200 px-1.5 py-0.5 focus:outline-none cursor-pointer max-w-[115px]"
+                                className="bg-transparent text-xs px-1.5 py-0.5 focus:outline-none cursor-pointer max-w-[115px]"
                               >
-                                <option value="" className="bg-slate-900">
-                                  Rozet Seç...
-                                </option>
-                                {badgeCatalog.map((b) => (
-                                  <option
-                                    key={b.badge_key}
-                                    value={b.badge_key}
-                                    className="bg-slate-900"
-                                  >
-                                    {b.badge_key}
+                                <option value="">{lang === "tr" ? "Rozet Seç..." : "Select..."}</option>
+                                {combinedBadgeKeys.map((key) => (
+                                  <option key={key} value={key} className="text-slate-900">
+                                    {key}
                                   </option>
                                 ))}
                               </select>
                               <button
                                 type="button"
                                 onClick={() => handleUpdateEventBadge(ev)}
-                                disabled={
-                                  updatingBadgeEventId === ev.id || !draftValue || !isDirty
-                                }
+                                disabled={updatingBadgeEventId === ev.id || !draftValue || !isDirty}
                                 className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-[11px] font-semibold px-2 py-1 rounded transition cursor-pointer whitespace-nowrap"
                               >
-                                {updatingBadgeEventId === ev.id ? "..." : "Kaydet"}
+                                {updatingBadgeEventId === ev.id ? "..." : lang === "tr" ? "Kaydet" : "Save"}
                               </button>
                             </div>
                           )}
@@ -1175,14 +962,13 @@ export default function AdminPage() {
                             className="inline-flex items-center gap-1 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
                           >
                             <QrCode className="w-3.5 h-3.5" />
-                            <span>Canlı QR</span>
+                            <span>{lang === "tr" ? "Canlı QR" : "Live QR"}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleReconcileDeposits(ev)}
                             disabled={reconcilingEventId === ev.id}
-                            title="Bekleyen depozito ve iade işlemlerini blokzincirde kontrol et"
                             className="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
                           >
                             {reconcilingEventId === ev.id ? (
@@ -1190,14 +976,13 @@ export default function AdminPage() {
                             ) : (
                               <RefreshCw className="w-3.5 h-3.5" />
                             )}
-                            <span>Uzlaştır</span>
+                            <span>{lang === "tr" ? "Uzlaştır" : "Reconcile"}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleDistributeNoShow(ev)}
                             disabled={distributingEventId === ev.id}
-                            title="Katılıp gelmeyenlerin 0.5 SOL depozitosunu katılanlara eşit dağıt"
                             className="inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
                           >
                             {distributingEventId === ev.id ? (
@@ -1205,14 +990,13 @@ export default function AdminPage() {
                             ) : (
                               <Coins className="w-3.5 h-3.5" />
                             )}
-                            <span>Pay Dağıt</span>
+                            <span>{lang === "tr" ? "Pay Dağıt" : "Distribute"}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleDeleteEvent(ev)}
                             disabled={deletingEventId === ev.id}
-                            title="Etkinliği Sil"
                             className="p-1.5 bg-red-950/60 hover:bg-red-600 border border-red-500/40 text-red-300 hover:text-white rounded-lg transition cursor-pointer disabled:opacity-50 shrink-0"
                           >
                             {deletingEventId === ev.id ? (
@@ -1227,85 +1011,14 @@ export default function AdminPage() {
                   })}
                 </div>
               ) : (
-                <p className="text-xs text-slate-500">Henüz kayıtlı etkinlik bulunmuyor.</p>
-              )}
-            </div>
-
-            {/* Sponsor Yeni Kampanya Oluşturma */}
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
-              <div className="flex items-center gap-2 text-emerald-400 font-semibold mb-4">
-                <Gift className="w-5 h-5" />
-                <h2>Yeni Sponsor Kampanyası Oluştur (Sponsor Hesabı)</h2>
-              </div>
-
-              <form onSubmit={handleCreateReward} className="grid sm:grid-cols-5 gap-3 items-end">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs text-slate-400 mb-1">Kampanya Başlığı</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Örn: Kordon Kahve %20 İndirim"
-                    value={newRewardTitle}
-                    onChange={(e) => setNewRewardTitle(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-slate-400 mb-1">Gerekli Rozet Sayısı</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    required
-                    value={newRewardBadges}
-                    onChange={(e) => setNewRewardBadges(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-slate-400 mb-1">
-                    Özel Rozet Şartı (Opsiyonel)
-                  </label>
-                  <select
-                    value={newRewardBadgeKey}
-                    onChange={(e) => setNewRewardBadgeKey(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="">Genel (Herhangi Rozet)</option>
-                    {badgeCatalog.map((b) => (
-                      <option key={b.badge_key} value={b.badge_key}>
-                        Sadece: {b.badge_key}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={creatingReward}
-                  className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg text-sm transition cursor-pointer"
-                >
-                  {creatingReward ? "Ekleniyor..." : "Kampanya Yayınla"}
-                </button>
-              </form>
-
-              {rewardMsg && (
-                <div
-                  className={`mt-3 p-3 rounded-lg text-xs border ${
-                    rewardMsg.type === "success"
-                      ? "bg-green-950/50 border-green-500/40 text-green-300"
-                      : "bg-red-950/50 border-red-500/40 text-red-300"
-                  }`}
-                >
-                  {rewardMsg.text}
-                </div>
+                <p className={`text-xs ${mutedText}`}>
+                  {lang === "tr" ? "Henüz kayıtlı etkinlik bulunmuyor." : "No events found yet."}
+                </p>
               )}
             </div>
           </>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

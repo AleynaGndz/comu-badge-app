@@ -156,6 +156,7 @@ export default function Home() {
     selectedClubId,
     badgeFilter,
     resetFilters,
+    customBadges,
   } = useAppSettings();
 
   const isDark = theme === "dark";
