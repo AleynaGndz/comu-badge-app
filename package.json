@@ -11,7 +11,11 @@
     "lint:backend": "eslint app/api lib scripts tests",
     "typecheck:backend": "tsc --project tsconfig.backend.json",
     "create-tree": "node scripts/create-tree.mjs",
-    "check:backend": "node scripts/check-backend.mjs"
+    "check:backend": "node scripts/check-backend.mjs",
+    "worker:local": "node scripts/local-worker.mjs",
+    "worker:status": "node scripts/local-worker.mjs --status",
+    "worker:stop": "node scripts/local-worker.mjs --stop",
+    "worker:once": "node scripts/local-worker.mjs --once"
   },
   "dependencies": {
     "@metaplex-foundation/mpl-bubblegum": "6.0.0",

@@ -600,3 +600,42 @@ select kind,status,count(*) from public.background_work group by kind,status;
 select id,kind,status,attempts,next_run_at,lease_until,last_code,last_attempt_at
 from public.background_work where status <> 'done' order by next_run_at,id;
 ```
+
+#### Local scheduler (temporary alternative to Vercel)
+
+The local scheduler calls the SAME authenticated worker endpoint. It runs as a
+detached Node process, independent of browser tabs, and does not replace the
+production Supabase Cron configuration.
+
+Set `BACKGROUND_JOBS_ENABLED=true` in `.env.local`, keep the generated
+`CRON_SECRET` server-only, and run the local Next.js backend on port 3000.
+Then use:
+
+```sh
+npm run worker:local   # start once; a second start reuses the running worker
+npm run worker:status # last heartbeat and aggregate result
+npm run worker:stop   # stop after the current request finishes
+npm run worker:once   # optional single manual pass
+```
+
+By default the scheduler waits 30 seconds AFTER each completed call. It never
+starts overlapping requests in the same process. The database leases remain the
+cross-process duplicate protection. Network failures and a stopped/paused
+backend are logged with safe codes and retried on the next tick. Redirects are
+not followed. The worker URL must be a loopback HTTP URL with the exact
+`/api/internal/jobs` path; an external destination cannot receive the secret.
+
+Optional local settings: `LOCAL_WORKER_URL` (default
+`http://127.0.0.1:3000/api/internal/jobs`) and `LOCAL_WORKER_INTERVAL_MS`
+(5000–300000, default 30000). Change these by stopping/restarting the worker.
+The secret is inherited/read from local environment, never passed in command
+arguments or written into logs. Runtime files live in ignored `.local-worker/`:
+`pid.json`, `status.json`, `worker.log`. The process lock identifies the exact
+script and instance before sending a stop signal, avoiding unrelated PID reuse.
+
+The computer must stay awake and the Next.js server must stay running. Closing
+a browser tab does not stop the scheduler. A computer restart requires starting
+the backend and `npm run worker:local` again; no OS login/startup service is
+installed. Local scheduling is intentionally not presented as an always-on
+production deployment. Do not run local and hosted schedulers together unless
+that extra invocation load is intended.
