@@ -181,7 +181,7 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
             : "bg-white/80 border-slate-200 text-slate-900"
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="w-full px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-3">
           {/* Sol: 3 Çizgi Menü Butonu + Logo + Ana Navigasyon */}
           <div className="flex items-center gap-2 lg:gap-4">
             <button
@@ -245,7 +245,8 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                       type="button"
                       onClick={() => {
                         setSelectedUniversity(null);
-                        scrollToSection("etkinlikler");
+                        setOpenDropdown(null);
+                        router.push("/universities");
                       }}
                       className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${itemHover}`}
                     >
@@ -258,7 +259,8 @@ export default function Navbar({ userProfile, clubs = [] }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setSelectedUniversity(uni.id);
-                          scrollToSection("etkinlikler");
+                          setOpenDropdown(null);
+                          router.push(`/universities/${uni.id}`);
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-xs transition cursor-pointer ${itemHover} ${
                           selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""

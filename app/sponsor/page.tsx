@@ -194,7 +194,7 @@ export default function SponsorPage() {
     <div className="min-h-screen bg-transparent">
       <Navbar userProfile={userProfile} />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
+      <main className="w-full px-4 sm:px-6 lg:px-10 py-8">
         <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-purple-400 hover:underline mb-6">
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>{lang === "tr" ? "Ana Sayfaya Dön" : "Back to Home"}</span>

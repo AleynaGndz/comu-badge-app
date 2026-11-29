@@ -539,7 +539,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-transparent">
       <Navbar userProfile={userProfile} clubs={clubs} />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
+      <main className="w-full px-4 sm:px-6 lg:px-10 py-8">
         {/* Oturum Durum Çubuğu */}
         <div className={`mb-8 p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${cardSurface}`}>
           <div className="text-sm">

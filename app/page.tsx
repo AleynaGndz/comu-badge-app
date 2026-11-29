@@ -451,7 +451,7 @@ export default function Home() {
     <div className="min-h-screen bg-transparent">
       <Navbar userProfile={userProfile} clubs={clubs} />
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-8 py-10">
+      <main className="w-full px-4 sm:px-6 lg:px-10 py-8">
         {/* Aktif Filtre Bildirim Çubuğu */}
         {(selectedUniversity || selectedClubId || badgeFilter !== "all") && (
           <div className={`mb-6 px-4 py-2.5 rounded-xl border flex items-center justify-between text-xs ${cardSurface}`}>
@@ -741,6 +741,26 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {customBadges.map((b) => (
+  <div
+    key={b.key}
+    className={`border hover:border-purple-500/40 rounded-2xl p-4 flex flex-col items-center text-center transition ${cardSurface}`}
+  >
+    <div
+      className={`w-28 h-28 flex items-center justify-center mb-3 overflow-hidden ${
+        isDark ? "" : "rounded-full bg-slate-900 p-2 shadow-md ring-2 ring-purple-200"
+      }`}
+    >
+      <img
+        src={b.imageUrl.startsWith("ipfs://") ? `/api/badge-image?uri=${encodeURIComponent(b.imageUrl)}` : b.imageUrl}
+        alt={lang === "tr" ? b.trTitle : b.enTitle}
+        className="w-full h-full object-contain"
+      />
+    </div>
+    <h3 className="font-semibold text-sm">{lang === "tr" ? b.trTitle : b.enTitle}</h3>
+    <p className={`text-xs mt-1 ${mutedText}`}>{lang === "tr" ? b.trDesc : b.enDesc}</p>
+  </div>
+))}
             {catalogEntries.map(([key, imageUrl]) => {
               const info = BADGE_LABELS[key] || {
                 trTitle: key,
