@@ -8,6 +8,7 @@ const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 async function setup() {
   const db = new PGlite();
   await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
+  await db.exec("create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");
   for (const sql of migrations) await db.exec(sql);
   for (let i = 1; i <= 6; i++) await db.query('insert into users(id,wallet_address,role) values($1,$2,$3)', [id(i), 'wallet-' + i, i === 1 || i === 6 ? 'admin' : 'student']);
   await db.query("insert into clubs(id,name,admin_id) values($1,'Club',$2)", [id(10), id(1)]);

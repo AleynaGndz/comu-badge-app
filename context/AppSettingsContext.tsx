@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useSyncExternalStore, useMemo } from "react";
 
 export type Lang = "tr" | "en";
 export type ThemeMode = "dark" | "light";
@@ -36,42 +36,55 @@ interface AppSettingsContextType {
 
 const AppSettingsContext = createContext<AppSettingsContextType | undefined>(undefined);
 
+const settingsEvent = "unibadge-settings-change";
+function subscribeSettings(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(settingsEvent, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(settingsEvent, onChange);
+  };
+}
+function saveSetting(key: string, value: string) {
+  localStorage.setItem(key, value);
+  window.dispatchEvent(new Event(settingsEvent));
+}
+function useSavedSetting(key: string, fallback: string) {
+  return useSyncExternalStore(
+    subscribeSettings,
+    () => localStorage.getItem(key) ?? fallback,
+    () => fallback,
+  );
+}
+
 export function AppSettingsProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("tr");
-  const [theme, setThemeState] = useState<ThemeMode>("dark");
+  const savedLang = useSavedSetting("unibadge_lang", "tr");
+  const savedTheme = useSavedSetting("unibadge_theme", "dark");
+  const lang: Lang = savedLang === "en" ? "en" : "tr";
+  const theme: ThemeMode = savedTheme === "light" ? "light" : "dark";
   const [selectedUniversity, setSelectedUniversity] = useState<string | null>(null);
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const [sponsorFilter, setSponsorFilter] = useState<SponsorFilter>("all");
   const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>("all");
-  const [customBadges, setCustomBadges] = useState<CustomBadge[]>([]);
-
-  useEffect(() => {
-    const savedLang = localStorage.getItem("unibadge_lang") as Lang | null;
-    const savedTheme = localStorage.getItem("unibadge_theme") as ThemeMode | null;
-    const savedBadges = localStorage.getItem("unibadge_custom_badges");
-
-    if (savedLang === "tr" || savedLang === "en") setLangState(savedLang);
-    if (savedTheme === "dark" || savedTheme === "light") setThemeState(savedTheme);
-    if (savedBadges) {
-      try {
-        setCustomBadges(JSON.parse(savedBadges));
-      } catch {}
-    }
-  }, []);
+  const savedBadges = useSavedSetting("unibadge_custom_badges", "[]");
+  const customBadges = useMemo<CustomBadge[]>(() => {
+    try {
+      const badges = JSON.parse(savedBadges);
+      return Array.isArray(badges) ? badges : [];
+    } catch { return []; }
+  }, [savedBadges]);
 
   useEffect(() => {
     document.documentElement.classList.remove("dark", "light");
     document.documentElement.classList.add(theme);
-    localStorage.setItem("unibadge_theme", theme);
   }, [theme]);
 
   const setLang = (newLang: Lang) => {
-    setLangState(newLang);
-    localStorage.setItem("unibadge_lang", newLang);
+    saveSetting("unibadge_lang", newLang);
   };
 
   const toggleTheme = () => {
-    setThemeState((prev) => (prev === "dark" ? "light" : "dark"));
+    saveSetting("unibadge_theme", theme === "dark" ? "light" : "dark");
   };
 
   const resetFilters = () => {
@@ -82,11 +95,8 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   };
 
   const addCustomBadge = (badge: CustomBadge) => {
-    setCustomBadges((prev) => {
-      const updated = [badge, ...prev.filter((b) => b.key !== badge.key)];
-      localStorage.setItem("unibadge_custom_badges", JSON.stringify(updated));
-      return updated;
-    });
+    const updated = [badge, ...customBadges.filter((b) => b.key !== badge.key)];
+    saveSetting("unibadge_custom_badges", JSON.stringify(updated));
   };
 
   return (

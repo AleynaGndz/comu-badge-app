@@ -409,3 +409,105 @@ heights exceeded expiry, and the complete finalized fee-payer histories excluded
 the signatures. Mint attempt evidence was retained in `failed_attempts`; full
 private backups preserve both original signed jobs. No replacement was sent by
 the repair. Normal claim/refund requests drive the retried jobs.
+
+### Persistent badge catalog
+
+`GET /api/badges/catalog` is public and returns `{success:true,badges:[...]}` from
+`public.badge_catalog`, including legacy badges and new records. `POST` requires
+an existing signed-in **admin** session; student/sponsor sessions receive 403,
+and unauthenticated callers receive 401.
+
+```json
+{
+  "badge_key": "ai_summit_2026",
+  "image_url": "https://example.com/badge.png",
+  "tr_title": "Yapay Zeka Zirvesi",
+  "en_title": "AI Summit",
+  "tr_desc": "Etkinlik katılım rozeti",
+  "en_desc": "Event attendance badge"
+}
+```
+
+POST returns **201** `{success:true,badge:{badge_key,image_url,metadata_uri,
+tr_title,en_title,tr_desc,en_desc,created_at}}`. New keys must match
+`^[a-z][a-z0-9_]{0,63}$`; duplicate keys return **409**, including concurrent
+creation. Legacy Unicode/mixed-case keys remain valid for existing assignments.
+Titles are limited to 150 characters, descriptions to 2000.
+
+Send `image_url`, `metadata_uri`, or both. These are distinct: `image_url` points
+to an image; `metadata_uri` points to an NFT metadata JSON document. HTTPS and
+IPFS are accepted. External metadata is not fetched or rewritten by this API;
+the administrator must provide a valid public JSON document with an `image`.
+A supplied metadata URI is limited to 200 UTF-8 bytes for NFT compatibility.
+When only an image is supplied, the API generates multilingual metadata JSON
+in the public `badge-assets` Storage bucket. Base64 data URLs are accepted only
+in `image_url` (PNG/JPEG/WebP/GIF, maximum 2 MiB) and uploaded to Storage; the
+database contains the resulting public URL, never the base64 body. Total JSON
+request size is limited to 3 MiB. Storage uploads require only the server's
+existing service-role credentials; clients have no direct upload policy.
+
+The frontend should display `badge.image_url` directly for new image-backed
+records. The existing `/api/badge-image` resolver intentionally supports only
+the configured Pinata/IPFS gateway; do not route arbitrary Storage/HTTPS URLs
+through it or broaden its allowlist to arbitrary hosts. Metadata-only records
+can have `image_url:null`; use the existing badge placeholder if necessary.
+Use server-returned localized fields for titles/descriptions and refresh GET
+after creation. Previously saved localStorage badges are not auto-imported.
+
+`POST/PATCH /api/events`, reward badge requirements, and `/api/claim` all resolve
+new keys through the persisted catalog. Mint jobs save the resolved metadata
+URI as before. Frontend integration is separate: the existing localStorage
+creation form is deliberately unchanged.
+
+Schema and Storage bucket: `supabase/migrations/20261129123955_persistent_badge_catalog.sql`.
+The SQL was applied to the existing CampusPass project through SQL Editor
+(the project currently has no Supabase migration-history table). Do not replay
+it on that database; use the migration file for new environments or reconcile
+migration history before adopting CLI migration deployment.
+
+### Universities and university clubs
+
+Public read endpoints (no login required):
+
+- `GET /api/universities` → `{success:true,universities:[...]}`.
+- `GET /api/universities/comu` or `GET /api/universities/<uuid>` →
+  `{success:true,university:{...}}`.
+
+Each university contains `id` (UUID), `slug`, `short_name`, `name_tr`, `name_en`,
+`city`, `desc_tr`, `desc_en`, nullable `accent_color`, and `clubs`.
+Each club contains its existing UUID `id`, `name_tr`, `name_en`, `desc_tr`,
+`desc_en`. Missing localized club names fall back to the existing `clubs.name`.
+Private owner IDs and wallet addresses are not part of these responses.
+
+Only universities with `is_active=true` are returned. Only their active clubs
+are embedded. An active university with no active clubs remains visible with
+`clubs:[]`. An unknown/inactive university or invalid identifier returns 404.
+Database failures return 500, not a successful empty list. Responses use
+`Cache-Control: no-store`, so refreshed requests see newly activated records.
+
+Frontend integration:
+
+- Replace `UNIVERSITIES_DATA` with the list response's `universities` array.
+- Use `university.slug` for `/universities/[id]` links (e.g. `/universities/comu`).
+- Request the detail endpoint using the route parameter, handling loading,
+  errors and 404 separately.
+- Map snake_case API fields to the existing camelCase component types, or
+  update the component types. `id` is now a UUID; it is not the URL slug.
+- Preserve the returned club UUID when setting `selectedClubId`; it matches
+  existing `events.club_id`, unlike the former example IDs.
+- No `memberCount` is fabricated. There is no student club-membership model.
+
+Schema: `supabase/migrations/20261129140722_universities_catalog.sql`.
+New universities default to inactive. `clubs.university_id` is nullable for
+unassigned legacy clubs and uses a restricted foreign key with an index.
+Existing `clubs.name`, event links, administrator memberships and IDs remain
+unchanged. Only the verified existing Mühendishane club is linked to ÇOMÜ;
+AGÜ/İTÜ/ODTÜ and other example clubs are not seeded as real registrations.
+Future registrations require a real university row, explicit activation and
+club assignment. Until platform-administrator authorization is implemented,
+registration/activation stays in the trusted database administration workflow.
+POST is deliberately not exposed to ordinary club administrators (405).
+
+The existing frontend mock file/pages are unchanged for the frontend owner to
+connect. The SQL migration is applied to CampusPass via SQL Editor, matching
+the project's existing manual deployment workflow; do not replay it there.

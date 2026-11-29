@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import Image from "next/image";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL, Transaction } from "@solana/web3.js";
 import { Html5Qrcode } from "html5-qrcode";
@@ -68,7 +69,7 @@ function ClaimContent() {
   const walletAddress = publicKey ? publicKey.toBase58() : "";
 
   const [solBalance, setSolBalance] = useState<number | null>(null);
-  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceLoading, setBalanceLoading] = useState(Boolean(walletAddress));
   const [balanceError, setBalanceError] = useState<string | null>(null);
   const balanceRequestRef = useRef(0);
 
@@ -76,7 +77,7 @@ function ClaimContent() {
   const [catalogMap, setCatalogMap] = useState<Record<string, string>>(badgesCatalog);
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
 
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() => walletAddress && eventId ? null : false);
 
   const [deposit, setDeposit] = useState<DepositRecord | null>(null);
   const [payouts, setPayouts] = useState<SolPayoutRecord[]>([]);
@@ -152,15 +153,11 @@ function ClaimContent() {
       .catch(() => {});
   }, [eventId]);
 
-  const refreshBalance = useCallback(() => {
+  const loadBalance = useCallback(() => {
     const requestId = ++balanceRequestRef.current;
-    setSolBalance(null);
-    setBalanceError(null);
     if (!walletAddress) {
-      setBalanceLoading(false);
       return;
     }
-    setBalanceLoading(true);
     fetch(`/api/wallet/balance?wallet=${encodeURIComponent(walletAddress)}`)
       .then(async (response) => {
         const data = await response.json();
@@ -183,14 +180,20 @@ function ClaimContent() {
       });
   }, [walletAddress]);
 
-  useEffect(() => {
-    refreshBalance();
-    return () => {
-      balanceRequestRef.current++;
-    };
-  }, [refreshBalance]);
+  const refreshBalance = useCallback(() => {
+    setSolBalance(null);
+    setBalanceError(null);
+    setBalanceLoading(Boolean(walletAddress));
+    loadBalance();
+  }, [walletAddress, loadBalance]);
 
-  const fetchRsvpStatus = useCallback(async () => {
+  useEffect(() => {
+    loadBalance();
+    const requestRef = balanceRequestRef;
+    return () => { requestRef.current++; };
+  }, [loadBalance]);
+
+  const fetchRsvpStatus = useCallback(async function pollRsvpStatus() {
     if (!eventId || !walletAddress) return;
     const requestId = paymentRequestRef.current;
     if (rsvpPollRef.current) {
@@ -222,7 +225,7 @@ function ClaimContent() {
         setRsvpProcessing(res.status === 202 || !!data.processing);
         const retrySec = Number(res.headers.get("Retry-After")) || 3;
         rsvpPollRef.current = setTimeout(() => {
-          if (isMountedRef.current && paymentRequestRef.current === requestId) fetchRsvpStatus();
+          if (isMountedRef.current && paymentRequestRef.current === requestId) pollRsvpStatus();
         }, retrySec * 1000);
       } else {
         setRsvpProcessing(false);
@@ -236,38 +239,13 @@ function ClaimContent() {
   }, [eventId, walletAddress, refreshBalance]);
 
   useEffect(() => {
-    paymentRequestRef.current++;
-    setRsvpLoading(false);
-    if (pollTimeoutRef.current) {
-      clearTimeout(pollTimeoutRef.current);
-      pollTimeoutRef.current = null;
-    }
-    if (rsvpPollRef.current) {
-      clearTimeout(rsvpPollRef.current);
-      rsvpPollRef.current = null;
-    }
-
-    setClaiming(false);
-    setProcessingChain(false);
-    setClaimed(false);
-    setTxSignature(null);
-    setAssetId(null);
-    setErrorMsg(null);
-    setCanRetryFailed(false);
-    setShowScanner(false);
-    setActiveToken(urlToken);
-    setDeposit(null);
-    setPayouts([]);
-    setRsvpProcessing(false);
-
-    if (!walletAddress || !eventId) {
-      setIsAuthenticated(false);
-      return;
-    }
+    const requestId = ++paymentRequestRef.current;
+    if (!walletAddress || !eventId) return;
 
     fetch("/api/auth/me")
       .then((res) => res.json())
       .then((data) => {
+        if (!isMountedRef.current || paymentRequestRef.current !== requestId) return;
         if (data.success && data.user?.wallet_address === walletAddress) {
           setIsAuthenticated(true);
           fetchRsvpStatus();
@@ -275,7 +253,9 @@ function ClaimContent() {
           setIsAuthenticated(false);
         }
       })
-      .catch(() => setIsAuthenticated(false));
+      .catch(() => {
+        if (isMountedRef.current && paymentRequestRef.current === requestId) setIsAuthenticated(false);
+      });
   }, [walletAddress, eventId, urlToken, fetchRsvpStatus]);
 
   const eventStartMs = eventDetail?.event_date ? new Date(eventDetail.event_date).getTime() : null;
@@ -387,7 +367,7 @@ function ClaimContent() {
   };
 
   const submitClaim = useCallback(
-    async (qrTokenToUse: string, retryFailed = false) => {
+    async function pollClaim(qrTokenToUse: string, retryFailed = false) {
       if (!walletAddress || !eventId) return;
 
       if (pollTimeoutRef.current) {
@@ -424,7 +404,7 @@ function ClaimContent() {
           const retryAfterSec = Number(response.headers.get("Retry-After")) || 3;
           pollTimeoutRef.current = setTimeout(() => {
             if (isMountedRef.current) {
-              submitClaim(qrTokenToUse, false);
+              pollClaim(qrTokenToUse, false);
             }
           }, retryAfterSec * 1000);
           return;
@@ -499,9 +479,6 @@ function ClaimContent() {
 
     let isCancelled = false;
     isProcessingQrRef.current = false;
-    setScanError(null);
-    setCameraError(null);
-
     const session = startScannerSession(
       container,
       () => new Html5Qrcode(scannerId),
@@ -574,7 +551,7 @@ function ClaimContent() {
         {/* Üst Rozet Alanı: QR okutulana kadar standart ikon, QR okutulduktan sonra ilgili etkinliğin gerçek rozeti */}
         {claimed && resolvedBadgeImgSrc && !badgeImgError ? (
           <div className="w-28 h-28 mx-auto mb-4 rounded-full bg-slate-950 border-2 border-emerald-400/70 p-2 flex items-center justify-center shadow-lg shadow-emerald-500/20 overflow-hidden transition-all duration-500">
-            <img
+            <Image unoptimized width={112} height={112}
               src={resolvedBadgeImgSrc}
               alt={displayTitle}
               onError={() => setBadgeImgError(true)}
@@ -915,6 +892,8 @@ function ClaimContent() {
                       if (activeToken) {
                         submitClaim(activeToken, false);
                       } else {
+                        setScanError(null);
+                        setCameraError(null);
                         setShowScanner(true);
                       }
                     }}
@@ -947,11 +926,17 @@ function ClaimContent() {
   );
 }
 
+function ClaimSession() {
+  const params = useSearchParams();
+  const { publicKey } = useWallet();
+  return <ClaimContent key={JSON.stringify([publicKey?.toBase58(), params.get("event"), params.get("token")])} />;
+}
+
 export default function ClaimPage() {
   return (
     <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
       <Suspense fallback={<div className="text-slate-400 text-sm">Yükleniyor...</div>}>
-        <ClaimContent />
+        <ClaimSession />
       </Suspense>
     </main>
   );

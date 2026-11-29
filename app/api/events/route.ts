@@ -94,7 +94,7 @@ export async function POST(request: Request) {
             badge_key
         } = body;
 
-        if (badge_key != null) metadataForBadge(badge_key);
+        if (badge_key != null) await metadataForBadge(badge_key);
 
         // Baslik kontrolu
         if (
@@ -232,7 +232,7 @@ export async function PATCH(request: Request) {
         const user = await requireUser("admin");
         const input = await readBody(request);
         const eventId = uuid(input.event_id);
-        metadataForBadge(input.badge_key);
+        await metadataForBadge(input.badge_key);
         const { error } = await supabase.rpc("assign_event_badge", {
             p_admin_id: user.id, p_event_id: eventId, p_badge_key: input.badge_key
         });
