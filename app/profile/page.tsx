@@ -5,11 +5,12 @@ import Link from "next/link";
 import { User, Building2, BookOpen, CheckCircle2, ArrowRight, Sparkles } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import { useAppSettings } from "../../context/AppSettingsContext";
-import { UNIVERSITIES_DATA } from "../../lib/universities";
+import { useUniversities } from "../../hooks/useUniversities";
 import { useClubSocial } from "../../hooks/useClubSocial";
 
 export default function ProfilePage() {
   const { lang, theme } = useAppSettings();
+  const { universities } = useUniversities();
   const { loaded, profilePrefs, saveProfilePrefs, followedClubIds } = useClubSocial();
 
   const [name, setName] = useState("");
@@ -33,7 +34,7 @@ export default function ProfilePage() {
     setTimeout(() => setSavedToast(false), 2500);
   };
 
-  const selectedUni = UNIVERSITIES_DATA.find((u) => u.id === universityId);
+  const selectedUni = universities.find((u) => u.id === universityId) || universities[0];
 
   const pageBg = theme === "dark" ? "bg-slate-950 text-white" : "bg-slate-50 text-slate-900";
   const cardBg =
@@ -103,7 +104,7 @@ export default function ProfilePage() {
               onChange={(e) => setUniversityId(e.target.value)}
               className={`w-full px-4 py-3 rounded-xl border outline-none transition cursor-pointer ${inputBg}`}
             >
-              {UNIVERSITIES_DATA.map((uni) => (
+              {universities.map((uni) => (
                 <option key={uni.id} value={uni.id}>
                   {uni.shortName} — {lang === "tr" ? uni.nameTr : uni.nameEn} ({uni.city})
                 </option>

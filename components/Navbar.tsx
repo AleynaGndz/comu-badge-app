@@ -17,6 +17,7 @@ import {
   Lock,
 } from "lucide-react";
 import { useAppSettings } from "../context/AppSettingsContext";
+import { useUniversities } from "../hooks/useUniversities";
 
 const WalletMultiButton = dynamic(
   async () => (await import("@solana/wallet-adapter-react-ui")).WalletMultiButton,
@@ -32,13 +33,6 @@ interface NavbarProps {
   clubs?: unknown[];
 }
 
-const UNIVERSITIES = [
-  { id: "agu", tr: "Abdullah Gül Üniversitesi", en: "Abdullah Gül University" },
-  { id: "comu", tr: "Çanakkale Onsekiz Mart Ü. (ÇOMÜ)", en: "Çanakkale Onsekiz Mart U. (ÇOMÜ)" },
-  { id: "itu", tr: "İstanbul Teknik Üniversitesi (İTÜ)", en: "Istanbul Technical University (ITU)" },
-  { id: "odtu", tr: "Orta Doğu Teknik Üniversitesi (ODTÜ)", en: "Middle East Technical University (METU)" },
-];
-
 export default function Navbar({ userProfile }: NavbarProps) {
   const router = useRouter();
   const {
@@ -52,6 +46,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
     setBadgeFilter,
     resetFilters,
   } = useAppSettings();
+  const { universities } = useUniversities();
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [pinnedDropdown, setPinnedDropdown] = useState<string | null>(null);
@@ -306,7 +301,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         {t.allUniversities}
                       </button>
                       <div className="my-1 border-t border-slate-700/30" />
-                      {UNIVERSITIES.map((uni) => (
+                      {universities.map((uni) => (
                         <button
                           key={uni.id}
                           type="button"
@@ -319,7 +314,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
                             selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
                           }`}
                         >
-                          {lang === "tr" ? uni.tr : uni.en}
+                          {lang === "tr" ? uni.nameTr : uni.nameEn}
                         </button>
                       ))}
                     </div>

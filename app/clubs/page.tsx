@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Users, Heart, Building2, ArrowRight, Sparkles } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import { useAppSettings } from "../../context/AppSettingsContext";
-import { UNIVERSITIES_DATA } from "../../lib/universities";
+import { useUniversities } from "../../hooks/useUniversities";
 import { useClubSocial } from "../../hooks/useClubSocial";
 
 function ClubsContent() {
@@ -14,6 +14,7 @@ function ClubsContent() {
   const initialTab = searchParams.get("tab") === "following" ? "following" : "university";
 
   const { lang, theme, selectedUniversity } = useAppSettings();
+  const { universities } = useUniversities();
   const { profilePrefs, followedClubIds, toggleFollowClub, clubOverrides } = useClubSocial();
   const [activeTab, setActiveTab] = useState<"university" | "following">(initialTab);
 
@@ -24,10 +25,10 @@ function ClubsContent() {
   // Öncelik: Navbar/Üniversite seçiminden gelen aktif üniversite, yoksa Profildeki üniversite
   const activeUniId = selectedUniversity || profilePrefs.universityId || "comu";
   const activeUniversity =
-    UNIVERSITIES_DATA.find((u) => u.id === activeUniId) || UNIVERSITIES_DATA[0];
+    universities.find((u) => u.id === activeUniId) || universities[0];
 
   // Tüm üniversitelerdeki tüm kulüpler (Takip ettiklerim sekmesi için)
-  const allClubsWithUni = UNIVERSITIES_DATA.flatMap((uni) =>
+  const allClubsWithUni = universities.flatMap((uni) =>
     uni.clubs.map((club) => ({
       ...club,
       universityId: uni.id,

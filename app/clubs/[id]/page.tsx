@@ -14,18 +14,19 @@ import {
 } from "lucide-react";
 import Navbar from "../../../components/Navbar";
 import { useAppSettings } from "../../../context/AppSettingsContext";
-import { UNIVERSITIES_DATA } from "../../../lib/universities";
+import { useUniversities } from "../../../hooks/useUniversities";
 import { useClubSocial } from "../../../hooks/useClubSocial";
 
 export default function ClubDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { lang, theme } = useAppSettings();
+  const { universities, loading } = useUniversities();
   const { followedClubIds, toggleFollowClub, clubOverrides, saveClubOverride } = useClubSocial();
 
   // Kulübü ve bağlı olduğu üniversiteyi bul
   let foundClub = null;
   let foundUni = null;
-  for (const uni of UNIVERSITIES_DATA) {
+  for (const uni of universities) {
     const match = uni.clubs.find((c) => c.id === id);
     if (match) {
       foundClub = match;
@@ -69,15 +70,23 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
         <Navbar />
         <main className="max-w-3xl mx-auto px-4 py-16 text-center">
           <h1 className="text-2xl font-bold">
-            {lang === "tr" ? "Kulüp bulunamadı" : "Club not found"}
+            {loading
+              ? lang === "tr"
+                ? "Kulüp bilgileri yükleniyor..."
+                : "Loading club details..."
+              : lang === "tr"
+              ? "Kulüp bulunamadı"
+              : "Club not found"}
           </h1>
-          <Link
-            href="/clubs"
-            className="inline-flex items-center gap-2 mt-4 text-purple-400 hover:underline font-semibold"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{lang === "tr" ? "Kulüplere Dön" : "Back to Clubs"}</span>
-          </Link>
+          {!loading && (
+            <Link
+              href="/clubs"
+              className="inline-flex items-center gap-2 mt-4 text-purple-400 hover:underline font-semibold"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{lang === "tr" ? "Kulüplere Dön" : "Back to Clubs"}</span>
+            </Link>
+          )}
         </main>
       </div>
     );
