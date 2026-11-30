@@ -31,21 +31,10 @@ body {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-  background-color: #020617 !important;
+  background-color: #020617;
   position: relative;
 }
 
-body::before {
-  content: "";
-  position: fixed;
-  inset: -4%;
-  z-index: -1;
-  background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.15), rgba(2, 6, 23, 0.45)), url('/background.png');
-  background-size: cover;
-  background-position: 35% 35%;
-  background-repeat: no-repeat;
-  pointer-events: none;
-}
 html.dark,
 html.dark body {
   width: 100%;
@@ -53,7 +42,7 @@ html.dark body {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-  background-color: #020617 !important;
+  background-color: transparent !important;
   color: #ffffff;
   position: relative;
 }
@@ -61,11 +50,12 @@ html.dark body {
 html.dark body::before {
   content: "";
   position: fixed;
-  inset: -4%;
+  inset: 0;
   z-index: -1;
-  background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.15), rgba(2, 6, 23, 0.45)), url('/background.png');
-  background-size: cover;
-  background-position: 35% 35%;
+  background-color: #020617;
+  background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.25), rgba(2, 6, 23, 0.55)), url('/background.png');
+  background-size: 100% 100%;
+  background-position: center center;
   background-repeat: no-repeat;
   pointer-events: none;
 }
@@ -78,7 +68,9 @@ html.light body {
   padding: 0;
   overflow-x: hidden;
   background-color: #f8fafc !important;
-  background-image: radial-gradient(circle at top left, rgba(168, 85, 247, 0.12), transparent 45%),
-                    radial-gradient(circle at bottom right, rgba(99, 102, 241, 0.10), transparent 45%) !important;
+  background-image:
+    radial-gradient(circle at 20% 25%, rgba(168, 85, 247, 0.16), transparent 45%),
+    radial-gradient(circle at 80% 75%, rgba(99, 102, 241, 0.14), transparent 45%) !important;
+  background-attachment: fixed !important;
   color: #0f172a;
 }
