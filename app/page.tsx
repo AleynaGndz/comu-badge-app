@@ -168,6 +168,11 @@ export default function Home() {
   const isDark = theme === "dark";
 
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [myBadges, setMyBadges] = useState<BadgeItem[]>([]);
   const [rewards, setRewards] = useState<RewardCampaign[]>([]);

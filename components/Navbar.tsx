@@ -124,7 +124,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
 
   const role = userProfile?.role || "student";
   const isAdmin = role === "admin";
-  const canManageSponsor = role === "admin" || role === "sponsor";
+  const canManageSponsor = role === "sponsor";
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -165,8 +165,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
         : "Access denied! Only administrators (Admin) can access this section.",
     sponsorOnlyErr:
       lang === "tr"
-        ? "Erişiminiz yok! Sponsorluk alanına yalnızca Admin ve Sponsor hesapları girebilir."
-        : "Access denied! Only Admin and Sponsor accounts can access Add Sponsorship.",
+        ? "Erişiminiz yok! Sponsorluk alanına yalnızca Sponsor hesapları girebilir."
+        : "Access denied! Only Sponsor accounts can access Add Sponsorship.",
   };
 
   const navigateMobile = (path: string) => {

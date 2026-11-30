@@ -90,3 +90,24 @@ test('university migration links only the verified club and preserves events and
   await db.exec('set role service_role');assert.equal((await db.query('select count(*)::int n from universities')).rows[0].n,2);
  }finally{await db.close();}
 });
+
+test('sample university catalog seeds four universities and nine clubs without overwriting existing ownership',async()=>{
+ const db=new PGlite();try{
+ await db.exec('create role anon;create role authenticated;create role service_role bypassrls;');
+ for(const file of ['20261127200639_backend_completion.sql','20261127214121_club_admin_memberships.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+ const club='5d324a43-c758-43d2-b598-ba5fcdc1b51d';
+ await db.query("insert into users(id,wallet_address,role)values($1,'owner','admin')",[id]);
+ await db.query("insert into clubs(id,name,admin_id)values($1,'Mühendishane',$2)",[club,id]);
+ await db.exec(fs.readFileSync('supabase/migrations/20261129140722_universities_catalog.sql','utf8'));
+ const before=(await db.query('select * from clubs where id=$1',[club])).rows[0];
+ const universityBefore=(await db.query("select * from universities where slug='comu'")).rows[0];
+ const seed=fs.readFileSync('supabase/migrations/20261130140321_seed_demo_universities_clubs.sql','utf8');
+ await db.exec(seed);await db.exec(seed);
+ assert.deepEqual((await db.query('select slug from universities order by slug')).rows.map(u=>u.slug),['agu','comu','itu','odtu']);
+ assert.deepEqual((await db.query('select u.slug,count(c.id)::int n from universities u left join clubs c on c.university_id=u.id group by u.slug order by u.slug')).rows,[{slug:'agu',n:2},{slug:'comu',n:3},{slug:'itu',n:2},{slug:'odtu',n:2}]);
+ assert.deepEqual((await db.query('select * from clubs where id=$1',[club])).rows[0],before);
+ assert.deepEqual((await db.query("select * from universities where slug='comu'")).rows[0],universityBefore);
+ assert.equal((await db.query('select count(*)::int n from clubs where id<>$1 and admin_id is not null',[club])).rows[0].n,0);
+ assert.equal((await db.query('select count(*)::int n from events')).rows[0].n,0);
+ }finally{await db.close();}
+});

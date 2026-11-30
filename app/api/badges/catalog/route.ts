@@ -77,3 +77,45 @@ export async function POST(request: Request) {
     }
   }
 }
+
+function existingKey(value: unknown): string {
+  // Existing Unicode/legacy keys remain editable; this does not rename a key.
+  if (typeof value !== "string" || !value || value.length > 150 || value !== value.trim()) {
+    throw new ApiError("Invalid badge_key", 400);
+  }
+  return value;
+}
+
+export async function PATCH(request: Request) {
+  try {
+    await requireUser("admin");
+    const input = await badgeBody(request);
+    const key = existingKey(input.badge_key);
+    const allowed = new Set(["badge_key", "tr_title", "en_title", "tr_desc", "en_desc"]);
+    if (Object.keys(input).some(field => !allowed.has(field))) {
+      throw new ApiError("Only badge language text fields can be updated", 400);
+    }
+    const updates: Record<string, string | null> = {};
+    for (const [field, max] of [["tr_title", 150], ["en_title", 150], ["tr_desc", 2000], ["en_desc", 2000]] as const) {
+      if (Object.hasOwn(input, field)) updates[field] = text(input[field], field, max);
+    }
+    if (!Object.keys(updates).length) throw new ApiError("Provide at least one text field to update", 400);
+    const { data: badge, error } = await supabase.from("badge_catalog")
+      .update(updates).eq("badge_key", key).select(CATALOG_COLUMNS).maybeSingle();
+    if (error) throw error;
+    if (!badge) throw new ApiError("Badge not found", 404);
+    return json({ success: true, badge });
+  } catch (error) { return apiError(error); }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const admin = await requireUser("admin");
+    const key = existingKey(new URL(request.url).searchParams.get("badge_key"));
+    const { data, error } = await supabase.rpc("delete_catalog_badge", {
+      p_admin_id: admin.id, p_badge_key: key,
+    });
+    if (error) throw error;
+    return json({ success: true, badge_key: data.badge_key });
+  } catch (error) { return apiError(error); }
+}

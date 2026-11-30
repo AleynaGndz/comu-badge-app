@@ -98,6 +98,11 @@ export default function BadgesCatalogPage() {
   const [catalog, setCatalog] = useState<CatalogBadge[]>([]);
   const [myBadges, setMyBadges] = useState<EarnedBadge[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [loading, setLoading] = useState(true);
 
   const activeFilter = badgeFilter || "all";
@@ -164,7 +169,6 @@ export default function BadgesCatalogPage() {
     };
   }, [publicKey]);
 
-  const nowMs = Date.now();
   // Yoklaması aktif (başlangıç + 2 saat geçmemiş) veya gelecekte olan etkinlikler
   const activeOrUpcomingEvents = events.filter((ev) => {
     if (!ev.badge_key) return false;

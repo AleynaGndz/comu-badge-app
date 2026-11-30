@@ -141,11 +141,11 @@ test('event creation rejects unknown badges and missing timezone before insertin
     { title: 'Event', event_date: '2030-01-01T12:00:00Z', badge_key: 'unknown' },
     { title: 'Event', event_date: '2030-01-01', badge_key: 'android' },
   ]) {
-    const h = harness([{ data: { id: studentId, role: 'admin' }, error: null }, ...(input.badge_key === 'unknown' ? [{ data: null, error: null }] : [])]);
+    const h = harness([{ data: { id: studentId, role: 'admin' }, error: null }, { data: input.badge_key === 'unknown' ? null : {metadata_uri:'ipfs://metadata'}, error: null }]);
     const catalog = h.load('lib/badge-catalog.ts', { '@/badges.json': { android: 'ipfs://metadata' } });
     const route = h.load('app/api/events/route.ts', { '@/lib/badge-catalog': catalog });
     assert.equal((await route.POST(post(input))).status, 400);
-    assert.equal(h.calls.length, input.badge_key === 'unknown' ? 2 : 1);
+    assert.equal(h.calls.length, 2);
   }
 });
 
@@ -273,10 +273,10 @@ test('insufficient coupon credits report the server balance without bypassing at
 
 test('sponsor reward creation accepts null or exact catalog key and rejects invalid keys',async()=>{
   for(const key of [undefined,null,'CoffeeTalk','dev3pack']){
-    const h=harness([{data:{...student.data,role:'sponsor'},error:null},{data:{id:eventId,required_badge_key:key??null},error:null}]);
+    const h=harness([{data:{...student.data,role:'sponsor'},error:null},...(key==null?[]:[{data:{metadata_uri:'ipfs://metadata'},error:null}]),{data:{id:eventId,required_badge_key:key??null},error:null}]);
     const response=await h.load('app/api/rewards/route.ts').POST(post({title:'Coffee',required_badges:1,...(key===undefined?{}:{required_badge_key:key})}));
     assert.equal(response.status,201);
-    assert.equal(h.calls[1].operations.find(([op])=>op==='insert')[1].required_badge_key,key??null);
+    assert.equal(h.calls.at(-1).operations.find(([op])=>op==='insert')[1].required_badge_key,key??null);
   }
   for(const key of ['',123,[],{},'unknown-key',' coffee talk ']){
     const h=harness([{data:{...student.data,role:'sponsor'},error:null}]);
@@ -334,4 +334,16 @@ test('claim uses persisted custom metadata when queuing the NFT mint job',async(
   });
   assert.equal((await route.POST(post({event_id:eventId,qr_token:'qr'}))).status,202);
   assert.equal(h.calls.find(c=>c.table==='badge_mint_jobs').operations.find(op=>op[0]==='upsert')[1].metadata_uri,'ipfs://bafyCustomMetadata');
+});
+
+test('student, admin and sponsor workflows reject every other role before business operations',async()=>{
+ const cases=[['app/api/events/route.ts','POST','admin'],['app/api/events/distribute/route.ts','POST','admin'],['app/api/deposits/reconcile/route.ts','POST','admin'],['app/api/rewards/route.ts','POST','sponsor'],['app/api/coupons/redeem/route.ts','POST','sponsor'],['app/api/rewards/eligibility/route.ts','POST','sponsor'],['app/api/coupons/route.ts','POST','student'],['app/api/claim/route.ts','POST','student'],['app/api/attendance/route.ts','POST','student'],['app/api/rsvp/route.ts','POST','student']];
+ for(const[file,method,allowed]of cases){
+  for(const role of ['student','admin','sponsor'].filter(r=>r!==allowed)){
+   const h=harness([{data:{id:studentId,wallet_address:address,role},error:null}]);
+   const route=h.load(file,{'@/lib/claim':{},'@/lib/attendance':{}});
+   const response=await route[method](post({}));assert.equal(response.status,403,`${role} must not enter ${file}`);
+   assert.equal(h.calls.length,1,'only the session identity lookup may run');
+  }
+ }
 });

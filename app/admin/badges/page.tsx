@@ -67,10 +67,10 @@ export default function AdminBadgesPage() {
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [listMsg, setListMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const loadCatalog = useCallback(async () => {
+  const loadCatalog = useCallback(async (response?: Response) => {
     setLoadingBadges(true);
     try {
-      const res = await fetch("/api/badges/catalog");
+      const res = response ?? await fetch("/api/badges/catalog");
       const data = await res.json();
       if (data.success && Array.isArray(data.badges)) {
         setBadges(data.badges);
@@ -83,7 +83,9 @@ export default function AdminBadgesPage() {
   }, []);
 
   useEffect(() => {
-    loadCatalog();
+    fetch("/api/badges/catalog")
+      .then((response) => loadCatalog(response))
+      .catch(() => setLoadingBadges(false));
   }, [loadCatalog]);
 
   useEffect(() => {

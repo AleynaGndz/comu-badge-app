@@ -28,7 +28,7 @@ if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
       }
     }
     for (const name of ['record_attendance', 'issue_login_nonce', 'complete_badge_mint',
-      'create_deposit_intent', 'bind_deposit_payment', 'confirm_deposit_payment', 'queue_deposit_refund', 'distribute_no_show_deposits', 'assign_event_badge', 'can_manage_club', 'managed_clubs', 'set_club_admin', 'create_club_event', 'delete_club_event', 'reset_failed_badge_mint', 'issue_reward_coupon', 'coupon_badge_balance', 'redeem_reward_coupon', 'claim_background_work', 'finish_background_work', 'consume_api_rate_limit']) {
+      'create_deposit_intent', 'bind_deposit_payment', 'confirm_deposit_payment', 'queue_deposit_refund', 'distribute_no_show_deposits', 'assign_event_badge', 'can_manage_club', 'managed_clubs', 'set_club_admin', 'create_club_event', 'delete_club_event', 'reset_failed_badge_mint', 'issue_reward_coupon', 'coupon_badge_balance', 'redeem_reward_coupon', 'claim_background_work', 'finish_background_work', 'consume_api_rate_limit', 'delete_catalog_badge']) {
       const found = Boolean(schema.paths?.[`/rpc/${name}`]);
       console.log(`database RPC ${name}: ${found ? 'OK' : 'MIGRATION REQUIRED'}`);
       if (!found) missing = true;
