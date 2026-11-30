@@ -240,7 +240,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
             : "bg-white/95 border-slate-200 text-slate-900"
         }`}
       >
-        <div className="w-full px-3 sm:px-6 lg:px-10 h-20 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="w-full px-2.5 sm:px-6 lg:px-10 h-16 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-4">
           {/* Sol: 3 Çizgi Menü Butonu + Logo + Masaüstü Navigasyon */}
           <div className="flex items-center gap-2 lg:gap-4 min-w-0">
             <button
@@ -267,7 +267,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
               }}
               className="flex items-center justify-center px-1 sm:px-3 mr-1 sm:mr-3 group shrink-0"
             >
-              <span className="text-xl sm:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
+              <span className="text-lg sm:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent whitespace-nowrap">
                 UniBadge
               </span>
             </Link>
@@ -503,30 +503,34 @@ export default function Navbar({ userProfile }: NavbarProps) {
           </div>
 
           {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setLang(lang === "tr" ? "en" : "tr")}
-              className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-lg border text-xs sm:text-sm font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border text-xs sm:text-sm font-bold transition cursor-pointer ${
                 theme === "dark"
                   ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-500"
                   : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
               }`}
             >
-              <Globe className="w-4 h-4 text-purple-400" />
+              <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400" />
               <span>{lang.toUpperCase()}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              className={`p-2 rounded-lg border transition cursor-pointer ${
+              className={`p-1.5 sm:p-2 rounded-lg border transition cursor-pointer ${
                 theme === "dark"
                   ? "bg-slate-900 border-slate-700 text-amber-300 hover:border-purple-500"
                   : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
               }`}
             >
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {theme === "dark" ? (
+                <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              )}
             </button>
 
             <WalletMultiButton />
@@ -547,7 +551,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
           </div>
         </div>
       </header>
-      <div className="h-20" aria-hidden="true" />
+      <div className="h-16 sm:h-20" aria-hidden="true" />
 
       {/* Sol Kenar Paneli (Mobil Navigasyon + Yönetim Paneli Drawer) */}
       {sidebarOpen && (
