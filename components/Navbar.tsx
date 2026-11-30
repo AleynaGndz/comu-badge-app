@@ -240,9 +240,9 @@ export default function Navbar({ userProfile }: NavbarProps) {
             : "bg-white/95 border-slate-200 text-slate-900"
         }`}
       >
-        <div className="w-full px-2.5 sm:px-6 lg:px-10 h-16 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-4">
-          {/* Sol: 3 Çizgi Menü Butonu + Logo + Masaüstü Navigasyon */}
-          <div className="flex items-center gap-2 lg:gap-4 min-w-0">
+        <div className="w-full px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2">
+          {/* Sol: 3 Çizgi Menü Butonu + Logo */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -265,245 +265,245 @@ export default function Navbar({ userProfile }: NavbarProps) {
                 resetFilters();
                 closeAllMenus();
               }}
-              className="flex items-center justify-center px-1 sm:px-3 mr-1 sm:mr-3 group shrink-0"
+              className="flex items-center justify-center px-1 sm:px-2 group shrink-0"
             >
-              <span className="text-lg sm:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent whitespace-nowrap">
+              <span className="text-lg sm:text-2xl xl:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent whitespace-nowrap">
                 UniBadge
               </span>
             </Link>
-
-            {/* Masaüstü Navigasyon Butonları */}
-            <nav className="hidden md:flex items-center gap-2 text-sm sm:text-[15px] font-semibold">
-              <Link
-                href="/"
-                onClick={() => {
-                  resetFilters();
-                  closeAllMenus();
-                }}
-                className={`px-3.5 py-2.5 rounded-lg transition ${navBtnStyle}`}
-              >
-                {t.home}
-              </Link>
-
-              {/* Üniversiteler */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMenuEnter("universities")}
-                onMouseLeave={() => handleMenuLeave("universities")}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleMenuClick("universities")}
-                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
-                    pinnedDropdown === "universities" ? "text-purple-400" : ""
-                  }`}
-                >
-                  <span>{t.universities}</span>
-                  <ChevronDown
-                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
-                      openDropdown === "universities" ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-                {openDropdown === "universities" && (
-                  <div className="absolute left-0 pt-2 w-72 z-50">
-                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedUniversity(null);
-                          closeAllMenus();
-                          router.push("/universities");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.allUniversities}
-                      </button>
-                      <div className="my-1 border-t border-slate-700/30" />
-                      {universities.map((uni) => (
-                        <button
-                          key={uni.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedUniversity(uni.id);
-                            closeAllMenus();
-                            router.push(`/universities/${uni.id}`);
-                          }}
-                          className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover} ${
-                            selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
-                          }`}
-                        >
-                          {lang === "tr" ? uni.nameTr : uni.nameEn}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Kulüpler */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMenuEnter("clubs")}
-                onMouseLeave={() => handleMenuLeave("clubs")}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleMenuClick("clubs")}
-                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
-                    pinnedDropdown === "clubs" ? "text-purple-400" : ""
-                  }`}
-                >
-                  <span>{t.clubs}</span>
-                  <ChevronDown
-                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
-                      openDropdown === "clubs" ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-                {openDropdown === "clubs" && (
-                  <div className="absolute left-0 pt-2 w-52 z-50">
-                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          closeAllMenus();
-                          router.push("/clubs");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.clubs}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          closeAllMenus();
-                          router.push("/clubs?tab=following");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.followedClubs}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Sponsorlar */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMenuEnter("sponsors")}
-                onMouseLeave={() => handleMenuLeave("sponsors")}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleMenuClick("sponsors")}
-                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
-                    pinnedDropdown === "sponsors" ? "text-purple-400" : ""
-                  }`}
-                >
-                  <span>{t.sponsors}</span>
-                  <ChevronDown
-                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
-                      openDropdown === "sponsors" ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-                {openDropdown === "sponsors" && (
-                  <div className="absolute left-0 pt-2 w-56 z-50">
-                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSponsorFilter("main");
-                          closeAllMenus();
-                          router.push("/sponsors");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.mainSponsors}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSponsorFilter("event");
-                          closeAllMenus();
-                          router.push("/sponsors");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.eventSponsors}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Rozetler */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMenuEnter("badges")}
-                onMouseLeave={() => handleMenuLeave("badges")}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleMenuClick("badges")}
-                  className={`inline-flex items-center gap-1 px-3.5 py-2.5 rounded-lg transition cursor-pointer ${navBtnStyle} ${
-                    pinnedDropdown === "badges" ? "text-purple-400" : ""
-                  }`}
-                >
-                  <span>{t.badges}</span>
-                  <ChevronDown
-                    className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
-                      openDropdown === "badges" ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-                {openDropdown === "badges" && (
-                  <div className="absolute left-0 pt-2 w-56 z-50">
-                    <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBadgeFilter("all");
-                          closeAllMenus();
-                          router.push("/badges");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.allBadges}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBadgeFilter("collectible");
-                          closeAllMenus();
-                          router.push("/badges");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.collectibleBadges}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBadgeFilter("mine");
-                          closeAllMenus();
-                          router.push("/badges");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
-                      >
-                        {t.myCollectedBadges}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </nav>
           </div>
 
+          {/* Orta: Masaüstü Navigasyon Butonları (Yalnızca yeterli genişlik varken lg:flex) */}
+          <nav className="hidden lg:flex items-center justify-center gap-1 xl:gap-2 text-sm xl:text-[15px] font-semibold">
+            <Link
+              href="/"
+              onClick={() => {
+                resetFilters();
+                closeAllMenus();
+              }}
+              className={`px-2.5 xl:px-3.5 py-2 rounded-lg transition whitespace-nowrap ${navBtnStyle}`}
+            >
+              {t.home}
+            </Link>
+
+            {/* Üniversiteler */}
+            <div
+              className="relative"
+              onMouseEnter={() => handleMenuEnter("universities")}
+              onMouseLeave={() => handleMenuLeave("universities")}
+            >
+              <button
+                type="button"
+                onClick={() => handleMenuClick("universities")}
+                className={`inline-flex items-center gap-1 px-2.5 xl:px-3.5 py-2 rounded-lg transition cursor-pointer whitespace-nowrap ${navBtnStyle} ${
+                  pinnedDropdown === "universities" ? "text-purple-400" : ""
+                }`}
+              >
+                <span>{t.universities}</span>
+                <ChevronDown
+                  className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                    openDropdown === "universities" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {openDropdown === "universities" && (
+                <div className="absolute left-0 pt-2 w-72 z-50">
+                  <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedUniversity(null);
+                        closeAllMenus();
+                        router.push("/universities");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.allUniversities}
+                    </button>
+                    <div className="my-1 border-t border-slate-700/30" />
+                    {universities.map((uni) => (
+                      <button
+                        key={uni.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedUniversity(uni.id);
+                          closeAllMenus();
+                          router.push(`/universities/${uni.id}`);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover} ${
+                          selectedUniversity === uni.id ? "text-purple-400 font-bold" : ""
+                        }`}
+                      >
+                        {lang === "tr" ? uni.nameTr : uni.nameEn}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Kulüpler */}
+            <div
+              className="relative"
+              onMouseEnter={() => handleMenuEnter("clubs")}
+              onMouseLeave={() => handleMenuLeave("clubs")}
+            >
+              <button
+                type="button"
+                onClick={() => handleMenuClick("clubs")}
+                className={`inline-flex items-center gap-1 px-2.5 xl:px-3.5 py-2 rounded-lg transition cursor-pointer whitespace-nowrap ${navBtnStyle} ${
+                  pinnedDropdown === "clubs" ? "text-purple-400" : ""
+                }`}
+              >
+                <span>{t.clubs}</span>
+                <ChevronDown
+                  className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                    openDropdown === "clubs" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {openDropdown === "clubs" && (
+                <div className="absolute left-0 pt-2 w-52 z-50">
+                  <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAllMenus();
+                        router.push("/clubs");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.clubs}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAllMenus();
+                        router.push("/clubs?tab=following");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.followedClubs}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Sponsorlar */}
+            <div
+              className="relative"
+              onMouseEnter={() => handleMenuEnter("sponsors")}
+              onMouseLeave={() => handleMenuLeave("sponsors")}
+            >
+              <button
+                type="button"
+                onClick={() => handleMenuClick("sponsors")}
+                className={`inline-flex items-center gap-1 px-2.5 xl:px-3.5 py-2 rounded-lg transition cursor-pointer whitespace-nowrap ${navBtnStyle} ${
+                  pinnedDropdown === "sponsors" ? "text-purple-400" : ""
+                }`}
+              >
+                <span>{t.sponsors}</span>
+                <ChevronDown
+                  className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                    openDropdown === "sponsors" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {openDropdown === "sponsors" && (
+                <div className="absolute left-0 pt-2 w-56 z-50">
+                  <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSponsorFilter("main");
+                        closeAllMenus();
+                        router.push("/sponsors");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.mainSponsors}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSponsorFilter("event");
+                        closeAllMenus();
+                        router.push("/sponsors");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.eventSponsors}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Rozetler */}
+            <div
+              className="relative"
+              onMouseEnter={() => handleMenuEnter("badges")}
+              onMouseLeave={() => handleMenuLeave("badges")}
+            >
+              <button
+                type="button"
+                onClick={() => handleMenuClick("badges")}
+                className={`inline-flex items-center gap-1 px-2.5 xl:px-3.5 py-2 rounded-lg transition cursor-pointer whitespace-nowrap ${navBtnStyle} ${
+                  pinnedDropdown === "badges" ? "text-purple-400" : ""
+                }`}
+              >
+                <span>{t.badges}</span>
+                <ChevronDown
+                  className={`w-4 h-4 opacity-70 transition-transform duration-200 ${
+                    openDropdown === "badges" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {openDropdown === "badges" && (
+                <div className="absolute left-0 pt-2 w-56 z-50">
+                  <div className={`rounded-xl border p-1.5 backdrop-blur-xl ${dropdownBg}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBadgeFilter("all");
+                        closeAllMenus();
+                        router.push("/badges");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.allBadges}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBadgeFilter("collectible");
+                        closeAllMenus();
+                        router.push("/badges");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.collectibleBadges}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBadgeFilter("mine");
+                        closeAllMenus();
+                        router.push("/badges");
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
+                    >
+                      {t.myCollectedBadges}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </nav>
+
           {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setLang(lang === "tr" ? "en" : "tr")}
@@ -553,7 +553,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
       </header>
       <div className="h-16 sm:h-20" aria-hidden="true" />
 
-      {/* Sol Kenar Paneli (Mobil Navigasyon + Yönetim Paneli Drawer) */}
+      {/* Sol Kenar Paneli (Dar Ekran Navigasyonu + Yönetim Paneli Drawer) */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
@@ -583,8 +583,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                 </button>
               </div>
 
-              {/* MOBİL GEZİNME MENÜSÜ (Sadece küçük ekranlarda md:hidden) */}
-              <div className="md:hidden mb-6 pb-5 border-b border-slate-700/30">
+              {/* DAR EKRAN GEZİNME MENÜSÜ (lg:hidden - Mobil & Bölünmüş Ekranlarda Görünür) */}
+              <div className="lg:hidden mb-6 pb-5 border-b border-slate-700/30">
                 <p className="text-[11px] font-bold uppercase tracking-wider opacity-50 mb-2.5 px-1">
                   {t.navigationTitle}
                 </p>
