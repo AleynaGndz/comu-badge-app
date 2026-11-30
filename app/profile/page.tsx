@@ -86,7 +86,7 @@ export default function ProfilePage() {
   const [myCoupons, setMyCoupons] = useState<CouponItem[]>([]);
   const [rewardsMap, setRewardsMap] = useState<Record<string, string>>({});
   const [balance, setBalance] = useState<CouponBalance>({ available: 0, spent: 0, total: 0 });
-  const [loadingWeb3Data, setLoadingWeb3Data] = useState(false);
+  const [loadingWeb3Data, setLoadingWeb3Data] = useState(true);
 
   // Akademik & Kampüs Tercihleri
   const [name, setName] = useState("");
@@ -95,21 +95,23 @@ export default function ProfilePage() {
   const [universityId, setUniversityId] = useState("comu");
   const [savedToast, setSavedToast] = useState(false);
 
-  useEffect(() => {
-    if (!loaded) return;
+  const profileSnapshot = JSON.stringify(profilePrefs);
+  const [previousProfile, setPreviousProfile] = useState<string | null>(null);
+  if (loaded && previousProfile !== profileSnapshot) {
+    setPreviousProfile(profileSnapshot);
     setName(profilePrefs.name);
     setDepartment(profilePrefs.department);
     setBio(profilePrefs.bio);
     setUniversityId(profilePrefs.universityId || "comu");
-  }, [loaded, profilePrefs]);
+  }
 
-  const loadWeb3Profile = useCallback(async () => {
+  const loadWeb3Profile = useCallback(async (response?: Response) => {
     const connectedWallet = publicKey?.toBase58() ?? null;
     setLoadingWeb3Data(true);
 
     try {
       // 1. Oturum kontrolü
-      const meRes = await fetch("/api/auth/me");
+      const meRes = response ?? await fetch("/api/auth/me");
       const meData = await meRes.json();
       const validUser =
         meData.success &&
@@ -179,7 +181,9 @@ export default function ProfilePage() {
   }, [publicKey, profilePrefs.name]);
 
   useEffect(() => {
-    loadWeb3Profile();
+    fetch("/api/auth/me")
+      .then((response) => loadWeb3Profile(response))
+      .catch(() => setLoadingWeb3Data(false));
   }, [loadWeb3Profile]);
 
   const handleWalletSignIn = async () => {
