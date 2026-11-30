@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -18,8 +17,6 @@ import {
   Coins,
   RefreshCw,
   Award,
-  Sparkles,
-  Upload,
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import { useAppSettings } from "../../context/AppSettingsContext";
@@ -45,8 +42,6 @@ interface CatalogBadge {
   metadata_uri?: string | null;
   tr_title?: string | null;
   en_title?: string | null;
-  tr_desc?: string | null;
-  en_desc?: string | null;
 }
 
 interface UserProfile {
@@ -59,7 +54,7 @@ interface UserProfile {
 export default function AdminPage() {
   const { publicKey, signMessage } = useWallet();
   const prevWalletRef = useRef<string | null>(null);
-  const { lang, theme, customBadges, addCustomBadge } = useAppSettings();
+  const { lang, theme, customBadges } = useAppSettings();
   const isDark = theme === "dark";
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -100,18 +95,6 @@ export default function AdminPage() {
   const [selectedBadgeKey, setSelectedBadgeKey] = useState("");
   const [creatingEvent, setCreatingEvent] = useState(false);
   const [createMessage, setCreateMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  // Yeni Rozet Tanımlama Formu
-  const [badgeTrTitle, setBadgeTrTitle] = useState("");
-  const [badgeEnTitle, setBadgeEnTitle] = useState("");
-  const [badgeTrDesc, setBadgeTrDesc] = useState("");
-  const [badgeEnDesc, setBadgeEnDesc] = useState("");
-  const [badgeImageUrl, setBadgeImageUrl] = useState("");
-  const [savingBadge, setSavingBadge] = useState(false);
-  const [badgeMsg, setBadgeMsg] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
@@ -167,7 +150,6 @@ export default function AdminPage() {
     if (!isAdmin) setClubs([]);
   }
 
-  // Cüzdan bağlantısı, hesap değişimi ve logout yönetimi
   useEffect(() => {
     let active = true;
     const currentWallet = publicKey ? publicKey.toBase58() : null;
@@ -210,7 +192,6 @@ export default function AdminPage() {
     return () => { active = false; };
   }, [publicKey]);
 
-  // Admin oturumu açıldığında kulüpleri çek
   useEffect(() => {
     if (userProfile?.role !== "admin") return;
     let active = true;
@@ -279,129 +260,6 @@ export default function AdminPage() {
     }
   };
 
-  // Bilgisayardan görsel seçildiğinde Base64 DataURL'e çevir
-  const handleBadgeFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 1.5 * 1024 * 1024) {
-      setBadgeMsg({
-        type: "error",
-        text: lang === "tr" ? "Görsel boyutu 1.5 MB'dan küçük olmalıdır." : "Image must be smaller than 1.5 MB.",
-      });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setBadgeImageUrl(reader.result);
-        setBadgeMsg(null);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // Yeni Rozet Tanımla (Backend POST /api/badges/catalog ile kalıcı kayıt)
-  const handleDefineBadge = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!badgeTrTitle.trim() || !badgeEnTitle.trim() || !badgeImageUrl.trim()) {
-      setBadgeMsg({
-        type: "error",
-        text:
-          lang === "tr"
-            ? "Lütfen Türkçe ad, İngilizce ad ve rozet görselini girin."
-            : "Please enter Turkish name, English name, and badge image.",
-      });
-      return;
-    }
-
-    const generatedKey = badgeEnTitle
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_|_$/g, "");
-
-    const finalKey = generatedKey || `badge_${Date.now()}`;
-    const cleanImg = badgeImageUrl.trim();
-    const trTitleVal = badgeTrTitle.trim();
-    const enTitleVal = badgeEnTitle.trim();
-    const trDescVal = badgeTrDesc.trim() || "UniBadge Topluluk Rozeti";
-    const enDescVal = badgeEnDesc.trim() || "UniBadge Community Badge";
-
-    setSavingBadge(true);
-    setBadgeMsg(null);
-
-    try {
-      const res = await fetch("/api/badges/catalog", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          badge_key: finalKey,
-          image_url: cleanImg,
-          metadata_uri: cleanImg,
-          tr_title: trTitleVal,
-          en_title: enTitleVal,
-          tr_desc: trDescVal,
-          en_desc: enDescVal,
-        }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(
-          data.message || (lang === "tr" ? "Rozet veritabanına kaydedilemedi." : "Failed to save badge.")
-        );
-      }
-
-      // Yerel state ve kataloğu güncelle
-      addCustomBadge({
-        key: finalKey,
-        imageUrl: cleanImg,
-        trTitle: trTitleVal,
-        enTitle: enTitleVal,
-        trDesc: trDescVal,
-        enDesc: enDescVal,
-      });
-
-      setBadgeCatalog((prev) => {
-        const filtered = prev.filter((b) => b.badge_key !== finalKey);
-        return [
-          ...filtered,
-          data.badge || {
-            badge_key: finalKey,
-            image_url: cleanImg,
-            metadata_uri: cleanImg,
-            tr_title: trTitleVal,
-            en_title: enTitleVal,
-            tr_desc: trDescVal,
-            en_desc: enDescVal,
-          },
-        ];
-      });
-
-      setSelectedBadgeKey(finalKey);
-      setBadgeTrTitle("");
-      setBadgeEnTitle("");
-      setBadgeTrDesc("");
-      setBadgeEnDesc("");
-      setBadgeImageUrl("");
-      setBadgeMsg({
-        type: "success",
-        text:
-          lang === "tr"
-            ? `"${finalKey}" rozeti veritabanına kaydedildi! Artık tüm kullanıcılarda ve etkinlik listesinde seçilebilir.`
-            : `Badge "${finalKey}" saved to database! It is now available across all users and event selectors.`,
-      });
-    } catch (err: unknown) {
-      setBadgeMsg({
-        type: "error",
-        text: err instanceof Error ? err.message : lang === "tr" ? "Bir hata oluştu." : "An error occurred.",
-      });
-    } finally {
-      setSavingBadge(false);
-    }
-  };
-
-  // Tüm rozet seçenekleri (Backend kataloğu + Admin'in yeni tanımladıkları)
   const combinedBadgeKeys = Array.from(
     new Set([
       ...badgeCatalog.map((b) => b.badge_key),
@@ -630,8 +488,8 @@ export default function AdminPage() {
             {!publicKey ? (
               <span className={mutedText}>
                 {lang === "tr"
-                  ? "Etkinlik ve rozet yönetimi için yönetici cüzdanınızı bağlayın."
-                  : "Connect your admin wallet to manage events and badges."}
+                  ? "Etkinlik yönetimi için yönetici cüzdanınızı bağlayın."
+                  : "Connect your admin wallet to manage events."}
               </span>
             ) : userProfile ? (
               <div className="flex items-center gap-2 text-emerald-500 font-medium">
@@ -672,8 +530,8 @@ export default function AdminPage() {
             </h1>
             <p className={`text-sm max-w-md mx-auto ${mutedText}`}>
               {lang === "tr"
-                ? "Etkinlik ekleme ve rozet tanımlama paneline yalnızca Admin yetkisine sahip hesaplar girebilir. Sponsorluk işlemleri için sol menüden Sponsorluk Ekle sayfasına geçebilirsiniz."
-                : "Only Admin accounts can access event and badge management. For sponsorship tools, use Add Sponsorship from the left sidebar."}
+                ? "Etkinlik ekleme paneline yalnızca Admin yetkisine sahip hesaplar girebilir."
+                : "Only Admin accounts can access event management."}
             </p>
             <Link
               href="/"
@@ -685,14 +543,25 @@ export default function AdminPage() {
           </div>
         ) : (
           <>
-            <h1 className="text-2xl font-bold text-purple-400 mb-2">
-              {lang === "tr" ? "Etkinlik & Rozet Yönetim Paneli" : "Event & Badge Admin Panel"}
-            </h1>
-            <p className={`mb-8 text-sm ${mutedText}`}>
-              {lang === "tr"
-                ? "Yeni etkinlik oluşturun, yeni rozet tanımlayın, canlı QR ekranını yansıtın ve depozito işlemlerini yönetin."
-                : "Create events, define new badges, open live QR check-in screens, and manage deposits."}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+              <div>
+                <h1 className="text-2xl font-bold text-purple-400">
+                  {lang === "tr" ? "Etkinlik & QR Yönetim Paneli" : "Event & QR Admin Panel"}
+                </h1>
+                <p className={`mt-1 text-sm ${mutedText}`}>
+                  {lang === "tr"
+                    ? "Yeni etkinlik oluşturun, etkinliklere rozet atayın, canlı QR ekranını yansıtın ve depozito işlemlerini yönetin."
+                    : "Create events, assign badges, open live QR check-in screens, and manage deposits."}
+                </p>
+              </div>
+              <Link
+                href="/admin/badges"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition"
+              >
+                <Award className="w-4 h-4" />
+                <span>{lang === "tr" ? "Rozet Kataloğunu Yönet" : "Manage Badge Catalog"}</span>
+              </Link>
+            </div>
 
             {/* Canlı QR Ekranı */}
             {activeQrEvent && (
@@ -729,235 +598,114 @@ export default function AdminPage() {
               </div>
             )}
 
-            {/* Üst İkili Grid: 1. Yeni Etkinlik Ekle & 2. Yeni Rozet Tanımla */}
-            <div className="grid md:grid-cols-2 gap-8 mb-10">
-              {/* Sol: Yeni Etkinlik Ekle */}
-              <div className={`p-6 rounded-xl border ${cardSurface}`}>
-                <div className="flex items-center gap-2 mb-4 text-purple-400 font-semibold">
-                  <PlusCircle className="w-5 h-5" />
-                  <h2>{lang === "tr" ? "1. Yeni Kampüs Etkinliği Ekle" : "1. Add New Campus Event"}</h2>
+            {/* Yeni Kampüs Etkinliği Ekle */}
+            <div className={`p-6 rounded-xl border mb-10 ${cardSurface}`}>
+              <div className="flex items-center gap-2 mb-4 text-purple-400 font-semibold">
+                <PlusCircle className="w-5 h-5" />
+                <h2>{lang === "tr" ? "Yeni Kampüs Etkinliği Ekle" : "Add New Campus Event"}</h2>
+              </div>
+
+              <form onSubmit={handleCreateEvent} className="grid md:grid-cols-2 gap-4">
+                {clubs.length > 0 && (
+                  <div>
+                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                      {lang === "tr" ? "Kulüp Seçimi" : "Club"}
+                    </label>
+                    <select
+                      value={selectedClubId}
+                      onChange={(e) => setSelectedClubId(e.target.value)}
+                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                    >
+                      {clubs.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className={`block text-xs mb-1 ${mutedText}`}>
+                    {lang === "tr" ? "Etkinlik Başlığı" : "Event Title"}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder={lang === "tr" ? "Örn: Solana Geliştirici Buluşması" : "e.g. Solana Dev Meetup"}
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                  />
                 </div>
 
-                <form onSubmit={handleCreateEvent} className="space-y-4">
-                  {clubs.length > 0 && (
-                    <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
-                        {lang === "tr" ? "Kulüp Seçimi" : "Club"}
-                      </label>
-                      <select
-                        value={selectedClubId}
-                        onChange={(e) => setSelectedClubId(e.target.value)}
-                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                      >
-                        {clubs.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                <div>
+                  <label className={`block text-xs mb-1 ${mutedText}`}>
+                    {lang === "tr" ? "Başlangıç Tarih ve Saati" : "Start Date & Time"}
+                  </label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={newDate}
+                    onChange={(e) => setNewDate(e.target.value)}
+                    className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                  />
+                </div>
 
+                {combinedBadgeKeys.length > 0 && (
                   <div>
                     <label className={`block text-xs mb-1 ${mutedText}`}>
-                      {lang === "tr" ? "Etkinlik Başlığı" : "Event Title"}
+                      {lang === "tr" ? "Verilecek cNFT Rozet Tasarımı" : "cNFT Badge Design"}
                     </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder={lang === "tr" ? "Örn: Solana Geliştirici Buluşması" : "e.g. Solana Dev Meetup"}
-                      value={newTitle}
-                      onChange={(e) => setNewTitle(e.target.value)}
+                    <select
+                      value={selectedBadgeKey}
+                      onChange={(e) => setSelectedBadgeKey(e.target.value)}
                       className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                    />
+                    >
+                      {combinedBadgeKeys.map((key) => (
+                        <option key={key} value={key}>
+                          {key}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+                )}
 
-                  <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
-                      {lang === "tr" ? "Başlangıç Tarih ve Saati" : "Start Date & Time"}
-                    </label>
-                    <input
-                      type="datetime-local"
-                      required
-                      value={newDate}
-                      onChange={(e) => setNewDate(e.target.value)}
-                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                    />
-                  </div>
+                <div className="md:col-span-2">
+                  <label className={`block text-xs mb-1 ${mutedText}`}>
+                    {lang === "tr" ? "Açıklama" : "Description"}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
+                  />
+                </div>
 
-                  {combinedBadgeKeys.length > 0 && (
-                    <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
-                        {lang === "tr" ? "Verilecek cNFT Rozet Tasarımı" : "cNFT Badge Design"}
-                      </label>
-                      <select
-                        value={selectedBadgeKey}
-                        onChange={(e) => setSelectedBadgeKey(e.target.value)}
-                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                      >
-                        {combinedBadgeKeys.map((key) => (
-                          <option key={key} value={key}>
-                            {key}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
-                      {lang === "tr" ? "Açıklama" : "Description"}
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={newDescription}
-                      onChange={(e) => setNewDescription(e.target.value)}
-                      className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                    />
-                  </div>
-
+                <div className="md:col-span-2">
                   <button
                     type="submit"
                     disabled={creatingEvent}
-                    className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full sm:w-auto px-6 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {creatingEvent && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{lang === "tr" ? "Etkinliği Oluştur" : "Create Event"}</span>
                   </button>
-                </form>
-
-                {createMessage && (
-                  <div
-                    className={`mt-4 p-3 rounded-lg text-xs border ${
-                      createMessage.type === "success"
-                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
-                        : "bg-red-500/15 border-red-500/40 text-red-400"
-                    }`}
-                  >
-                    {createMessage.text}
-                  </div>
-                )}
-              </div>
-
-              {/* Sağ: Yeni Rozet Tanımla (TR & EN + Görsel) */}
-              <div className={`p-6 rounded-xl border ${cardSurface}`}>
-                <div className="flex items-center gap-2 mb-4 text-indigo-400 font-semibold">
-                  <Sparkles className="w-5 h-5" />
-                  <h2>{lang === "tr" ? "2. Yeni Rozet Tanımla" : "2. Define New Badge"}</h2>
                 </div>
+              </form>
 
-                <form onSubmit={handleDefineBadge} className="space-y-3.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
-                        {lang === "tr" ? "Rozet Adı (Türkçe)" : "Badge Name (Turkish)"}
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Örn: Yapay Zeka Zirvesi"
-                        value={badgeTrTitle}
-                        onChange={(e) => setBadgeTrTitle(e.target.value)}
-                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
-                        {lang === "tr" ? "Rozet Adı (İngilizce)" : "Badge Name (English)"}
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="e.g. AI Summit 2026"
-                        value={badgeEnTitle}
-                        onChange={(e) => setBadgeEnTitle(e.target.value)}
-                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
-                        {lang === "tr" ? "Kısa Açıklama (TR)" : "Short Desc (TR)"}
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Teknoloji Zirvesi Rozeti"
-                        value={badgeTrDesc}
-                        onChange={(e) => setBadgeTrDesc(e.target.value)}
-                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
-                        {lang === "tr" ? "Kısa Açıklama (EN)" : "Short Desc (EN)"}
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Tech Summit Badge"
-                        value={badgeEnDesc}
-                        onChange={(e) => setBadgeEnDesc(e.target.value)}
-                        className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
-                      {lang === "tr" ? "Rozet Görseli (URL/IPFS veya Dosya Yükle)" : "Badge Image (URL/IPFS or Upload)"}
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="https://... veya ipfs://..."
-                        value={badgeImageUrl.startsWith("data:") ? "(Yerel görsel seçildi)" : badgeImageUrl}
-                        onChange={(e) => setBadgeImageUrl(e.target.value)}
-                        className={`flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
-                      />
-                      <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer shrink-0">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>{lang === "tr" ? "Yükle" : "Upload"}</span>
-                        <input type="file" accept="image/*" onChange={handleBadgeFileUpload} className="hidden" />
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Canlı Rozet Önizlemesi */}
-                  {badgeImageUrl && (
-                    <div className="flex items-center gap-3 p-2.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10">
-                      <div className="w-12 h-12 rounded-full bg-slate-900 p-1 flex items-center justify-center overflow-hidden shrink-0">
-                        <Image unoptimized width={112} height={112} src={badgeImageUrl} alt="Preview" className="w-full h-full object-contain" />
-                      </div>
-                      <div className="text-xs">
-                        <p className="font-bold">{badgeTrTitle || "TR Ad"} / {badgeEnTitle || "EN Name"}</p>
-                        <p className="opacity-70">{lang === "tr" ? "Önizleme hazır" : "Preview ready"}</p>
-                      </div>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={savingBadge}
-                    className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm transition inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {savingBadge && <Loader2 className="w-4 h-4 animate-spin" />}
-                    <span>{lang === "tr" ? "Yeni Rozeti Tanımla" : "Save New Badge"}</span>
-                  </button>
-                </form>
-
-                {badgeMsg && (
-                  <div
-                    className={`mt-4 p-3 rounded-lg text-xs border ${
-                      badgeMsg.type === "success"
-                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
-                        : "bg-red-500/15 border-red-500/40 text-red-400"
-                    }`}
-                  >
-                    {badgeMsg.text}
-                  </div>
-                )}
-              </div>
+              {createMessage && (
+                <div
+                  className={`mt-4 p-3 rounded-lg text-xs border ${
+                    createMessage.type === "success"
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
+                      : "bg-red-500/15 border-red-500/40 text-red-400"
+                  }`}
+                >
+                  {createMessage.text}
+                </div>
+              )}
             </div>
 
             {/* Alt Bölüm: Kayıtlı Etkinlikler Listesi */}

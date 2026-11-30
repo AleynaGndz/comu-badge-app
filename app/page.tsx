@@ -178,6 +178,8 @@ export default function Home() {
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [savingName, setSavingName] = useState(false);
+  const [eventSearch, setEventSearch] = useState("");
+  const [eventStatusFilter, setEventStatusFilter] = useState<"all" | "live" | "upcoming" | "ended">("all");
 
   const t = {
     verifiedSession:
@@ -806,41 +808,150 @@ export default function Home() {
 
         {/* Etkinlikler Listesi */}
         <div id="etkinlikler" className="scroll-mt-24">
-          <div className="flex items-center gap-2 mb-6">
-            <Calendar className="w-5 h-5 text-purple-400" />
-            <h2 className="text-lg font-bold">{t.activeEvents}</h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-purple-400" />
+              <h2 className="text-lg font-bold">{t.activeEvents}</h2>
+            </div>
+
+            <input
+              type="text"
+              value={eventSearch}
+              onChange={(e) => setEventSearch(e.target.value)}
+              placeholder={lang === "tr" ? "Etkinlik ara..." : "Search events..."}
+              className={`w-full sm:w-64 px-3.5 py-2 rounded-xl border text-xs outline-none transition ${
+                isDark
+                  ? "bg-slate-900/90 border-slate-700 text-white focus:border-purple-500"
+                  : "bg-white border-slate-300 text-slate-900 focus:border-purple-500"
+              }`}
+            />
           </div>
 
-          {filteredEvents.length > 0 && (
-            <div className="grid md:grid-cols-2 gap-4">
-              {filteredEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  className={`border rounded-2xl p-5 flex flex-col justify-between ${cardSurface}`}
-                >
-                  <div>
-                    <span className="text-xs text-purple-400 font-medium">
-                      {new Date(ev.event_date).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </span>
-                    <h3 className="text-lg font-semibold mt-1">{ev.title}</h3>
-                    <p className={`text-sm mt-2 ${mutedText}`}>{ev.description}</p>
-                  </div>
+          {/* Durum Filtre Sekmeleri */}
+          <div className="flex flex-wrap items-center gap-2 mb-5">
+            {[
+              { id: "all", label: lang === "tr" ? "Tümü" : "All" },
+              { id: "live", label: lang === "tr" ? "Yoklama Aktif" : "Check-in Open" },
+              { id: "upcoming", label: lang === "tr" ? "Yaklaşan" : "Upcoming" },
+              { id: "ended", label: lang === "tr" ? "Tamamlanan" : "Completed" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() =>
+                  setEventStatusFilter(tab.id as "all" | "live" | "upcoming" | "ended")
+                }
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                  eventStatusFilter === tab.id
+                    ? "bg-purple-600 border-purple-500 text-white"
+                    : isDark
+                    ? "bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700"
+                    : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-                  <Link
-                    href={`/claim?event=${encodeURIComponent(ev.id)}&name=${encodeURIComponent(ev.title)}`}
-                    className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-purple-400 hover:text-purple-300"
-                  >
-                    <Award className="w-4 h-4" />
-                    <span>{t.joinEvent}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
+          {(() => {
+            const nowMs = Date.now();
+            const visibleEvents = filteredEvents.filter((ev) => {
+              if (
+                eventSearch.trim() &&
+                !ev.title.toLowerCase().includes(eventSearch.toLowerCase()) &&
+                !(ev.description || "").toLowerCase().includes(eventSearch.toLowerCase())
+              ) {
+                return false;
+              }
+              const startMs = new Date(ev.event_date).getTime();
+              const openMs = startMs - 15 * 60 * 1000;
+              const closeMs = startMs + 2 * 60 * 60 * 1000;
+              if (eventStatusFilter === "upcoming") return nowMs < openMs;
+              if (eventStatusFilter === "live") return nowMs >= openMs && nowMs <= closeMs;
+              if (eventStatusFilter === "ended") return nowMs > closeMs;
+              return true;
+            });
+
+            if (visibleEvents.length === 0) {
+              return (
+                <div className={`p-6 rounded-2xl border text-center text-xs ${cardSurface} ${mutedText}`}>
+                  {lang === "tr"
+                    ? "Seçilen filtreye uygun etkinlik bulunamadı."
+                    : "No events match the selected filter."}
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            }
+
+            return (
+              <div className="grid md:grid-cols-2 gap-4">
+                {visibleEvents.map((ev) => {
+                  const startMs = new Date(ev.event_date).getTime();
+                  const openMs = startMs - 15 * 60 * 1000;
+                  const closeMs = startMs + 2 * 60 * 60 * 1000;
+                  const isLive = nowMs >= openMs && nowMs <= closeMs;
+                  const isUpcoming = nowMs < openMs;
+
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`border rounded-2xl p-5 flex flex-col justify-between transition hover:border-purple-500/40 ${cardSurface}`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs text-purple-400 font-medium">
+                            {new Date(ev.event_date).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </span>
+
+                          {isLive ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400">
+                              {lang === "tr" ? "Yoklama Aktif" : "Open"}
+                            </span>
+                          ) : isUpcoming ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400">
+                              {lang === "tr" ? "Yaklaşan" : "Upcoming"}
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/20 text-slate-400">
+                              {lang === "tr" ? "Tamamlandı" : "Ended"}
+                            </span>
+                          )}
+                        </div>
+
+                        <Link href={`/events/${encodeURIComponent(ev.id)}`}>
+                          <h3 className="text-lg font-semibold mt-1.5 hover:text-purple-400 transition">
+                            {ev.title}
+                          </h3>
+                        </Link>
+                        <p className={`text-sm mt-2 line-clamp-2 ${mutedText}`}>{ev.description}</p>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-slate-700/20 flex items-center justify-between gap-2">
+                        <Link
+                          href={`/events/${encodeURIComponent(ev.id)}`}
+                          className={`text-xs font-semibold hover:text-purple-400 transition ${mutedText}`}
+                        >
+                          {lang === "tr" ? "Detayları Gör" : "View Details"}
+                        </Link>
+
+                        <Link
+                          href={`/claim?event=${encodeURIComponent(ev.id)}&name=${encodeURIComponent(ev.title)}`}
+                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-purple-400 hover:text-purple-300"
+                        >
+                          <Award className="w-4 h-4" />
+                          <span>{t.joinEvent}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </main>
     </div>

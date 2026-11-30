@@ -15,6 +15,10 @@ import {
   CalendarPlus,
   Gift,
   Lock,
+  Award,
+  Home,
+  Building2,
+  Users,
 } from "lucide-react";
 import { useAppSettings } from "../context/AppSettingsContext";
 import { useUniversities } from "../hooks/useUniversities";
@@ -51,6 +55,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [pinnedDropdown, setPinnedDropdown] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileAccordion, setMobileAccordion] = useState<string | null>(null);
   const [accessDeniedMsg, setAccessDeniedMsg] = useState<string | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
   const [navVisible, setNavVisible] = useState(true);
@@ -146,19 +151,28 @@ export default function Navbar({ userProfile }: NavbarProps) {
     collectibleBadges: lang === "tr" ? "Toplanabilir Rozetler" : "Collectible Badges",
     myCollectedBadges: lang === "tr" ? "Topladıklarım" : "My Collected",
     myProfile: lang === "tr" ? "Profilim" : "My Profile",
+    navigationTitle: lang === "tr" ? "Sayfalar" : "Navigation",
     managementMenu: lang === "tr" ? "Yönetim Paneli" : "Management Panel",
     addEvent: lang === "tr" ? "Etkinlik Ekle" : "Add Event",
-    addEventDesc: lang === "tr" ? "Etkinlik, QR ve yeni rozet tanımla" : "Create events, QR & new badges",
+    addEventDesc: lang === "tr" ? "Etkinlik ve canlı QR kodlarını yönet" : "Manage events & live QR codes",
+    addBadge: lang === "tr" ? "Rozet Ekle & Yönet" : "Add & Manage Badges",
+    addBadgeDesc: lang === "tr" ? "Yeni cNFT rozeti ekle, düzenle veya sil" : "Create, edit or delete cNFT badges",
     addSponsor: lang === "tr" ? "Sponsorluk Ekle" : "Add Sponsorship",
     addSponsorDesc: lang === "tr" ? "Ödül ve indirim kampanyaları yönet" : "Manage rewards & discount campaigns",
     adminOnlyErr:
       lang === "tr"
-        ? "Erişiminiz yok! Etkinlik ekleme alanına yalnızca yöneticiler (Admin) girebilir."
-        : "Access denied! Only administrators (Admin) can access Add Event.",
+        ? "Erişiminiz yok! Bu alana yalnızca yöneticiler (Admin) girebilir."
+        : "Access denied! Only administrators (Admin) can access this section.",
     sponsorOnlyErr:
       lang === "tr"
         ? "Erişiminiz yok! Sponsorluk alanına yalnızca Sponsor hesapları girebilir."
         : "Access denied! Only Sponsor accounts can access Add Sponsorship.",
+  };
+
+  const navigateMobile = (path: string) => {
+    setSidebarOpen(false);
+    setMobileAccordion(null);
+    router.push(path);
   };
 
   const handleGoAddEvent = () => {
@@ -169,6 +183,16 @@ export default function Navbar({ userProfile }: NavbarProps) {
     setAccessDeniedMsg(null);
     setSidebarOpen(false);
     router.push("/admin");
+  };
+
+  const handleGoAddBadge = () => {
+    if (!isAdmin) {
+      setAccessDeniedMsg(t.adminOnlyErr);
+      return;
+    }
+    setAccessDeniedMsg(null);
+    setSidebarOpen(false);
+    router.push("/admin/badges");
   };
 
   const handleGoAddSponsor = () => {
@@ -186,16 +210,6 @@ export default function Navbar({ userProfile }: NavbarProps) {
     setPinnedDropdown(null);
   };
 
-  const scrollToSection = (id: string) => {
-    closeAllMenus();
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    } else {
-      router.push(`/#${id}`);
-    }
-  };
-
   const dropdownBg =
     theme === "dark"
       ? "bg-slate-900/95 border-slate-700/80 text-slate-200 shadow-2xl"
@@ -209,6 +223,11 @@ export default function Navbar({ userProfile }: NavbarProps) {
       ? "text-slate-200 hover:text-purple-300 hover:bg-slate-800/70"
       : "text-slate-700 hover:text-purple-700 hover:bg-slate-200/70";
 
+  const mobileRowStyle =
+    theme === "dark"
+      ? "text-slate-200 hover:bg-slate-900 border-slate-800/70"
+      : "text-slate-800 hover:bg-slate-100 border-slate-200";
+
   return (
     <>
       <header
@@ -221,9 +240,9 @@ export default function Navbar({ userProfile }: NavbarProps) {
             : "bg-white/95 border-slate-200 text-slate-900"
         }`}
       >
-        <div className="w-full px-4 sm:px-6 lg:px-10 h-20 flex items-center justify-between gap-4">
-          {/* Sol: 3 Çizgi Menü Butonu + Logo + Ana Navigasyon */}
-          <div className="flex items-center gap-2 lg:gap-4">
+        <div className="w-full px-2.5 sm:px-6 lg:px-10 h-16 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-4">
+          {/* Sol: 3 Çizgi Menü Butonu + Logo + Masaüstü Navigasyon */}
+          <div className="flex items-center gap-2 lg:gap-4 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -231,7 +250,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
                 setSidebarOpen(true);
               }}
               aria-label="Menü"
-              className={`p-2 rounded-lg border transition cursor-pointer ${
+              className={`p-2 rounded-lg border transition cursor-pointer shrink-0 ${
                 theme === "dark"
                   ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-500"
                   : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
@@ -246,14 +265,14 @@ export default function Navbar({ userProfile }: NavbarProps) {
                 resetFilters();
                 closeAllMenus();
               }}
-              className="flex items-center justify-center px-2 sm:px-3 mr-3 group"
+              className="flex items-center justify-center px-1 sm:px-3 mr-1 sm:mr-3 group shrink-0"
             >
-              <span className="text-2xl sm:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
+              <span className="text-lg sm:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent whitespace-nowrap">
                 UniBadge
               </span>
             </Link>
 
-            {/* Navigasyon Butonları */}
+            {/* Masaüstü Navigasyon Butonları */}
             <nav className="hidden md:flex items-center gap-2 text-sm sm:text-[15px] font-semibold">
               <Link
                 href="/"
@@ -322,7 +341,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
                 )}
               </div>
 
-              {/* Kulüpler (Sadece Kulüpler & Takip Ettiklerim) */}
+              {/* Kulüpler */}
               <div
                 className="relative"
                 onMouseEnter={() => handleMenuEnter("clubs")}
@@ -397,7 +416,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setSponsorFilter("main");
-                          scrollToSection("sponsorlar");
+                          closeAllMenus();
+                          router.push("/sponsors");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -407,7 +427,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setSponsorFilter("event");
-                          scrollToSection("sponsorlar");
+                          closeAllMenus();
+                          router.push("/sponsors");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -445,7 +466,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setBadgeFilter("all");
-                          scrollToSection("rozet-katalogu");
+                          closeAllMenus();
+                          router.push("/badges");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -455,7 +477,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setBadgeFilter("collectible");
-                          scrollToSection("rozet-katalogu");
+                          closeAllMenus();
+                          router.push("/badges");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -465,7 +488,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setBadgeFilter("mine");
-                          scrollToSection("koleksiyonum");
+                          closeAllMenus();
+                          router.push("/badges");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -478,31 +502,35 @@ export default function Navbar({ userProfile }: NavbarProps) {
             </nav>
           </div>
 
-          {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil Sayfası Linki */}
-          <div className="flex items-center gap-2">
+          {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil */}
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setLang(lang === "tr" ? "en" : "tr")}
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-sm font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border text-xs sm:text-sm font-bold transition cursor-pointer ${
                 theme === "dark"
                   ? "bg-slate-900 border-slate-700 text-slate-200 hover:border-purple-500"
                   : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
               }`}
             >
-              <Globe className="w-4 h-4 text-purple-400" />
+              <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400" />
               <span>{lang.toUpperCase()}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              className={`p-2 rounded-lg border transition cursor-pointer ${
+              className={`p-1.5 sm:p-2 rounded-lg border transition cursor-pointer ${
                 theme === "dark"
                   ? "bg-slate-900 border-slate-700 text-amber-300 hover:border-purple-500"
                   : "bg-slate-100 border-slate-300 text-slate-700 hover:border-purple-500"
               }`}
             >
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {theme === "dark" ? (
+                <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              )}
             </button>
 
             <WalletMultiButton />
@@ -512,7 +540,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
               onClick={closeAllMenus}
               title={t.myProfile}
               aria-label={t.myProfile}
-              className={`w-10 h-10 rounded-full border flex items-center justify-center transition ${
+              className={`hidden sm:flex w-10 h-10 rounded-full border items-center justify-center transition ${
                 theme === "dark"
                   ? "bg-slate-900 border-purple-500/40 text-purple-300 hover:bg-purple-500/20"
                   : "bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100"
@@ -523,9 +551,9 @@ export default function Navbar({ userProfile }: NavbarProps) {
           </div>
         </div>
       </header>
-      <div className="h-20" aria-hidden="true" />
+      <div className="h-16 sm:h-20" aria-hidden="true" />
 
-      {/* Sol Kenar Paneli (Drawer) */}
+      {/* Sol Kenar Paneli (Mobil Navigasyon + Yönetim Paneli Drawer) */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
@@ -534,15 +562,18 @@ export default function Navbar({ userProfile }: NavbarProps) {
           />
 
           <aside
-            className={`relative z-10 w-80 max-w-[85vw] h-full p-5 border-r flex flex-col justify-between shadow-2xl ${
+            className={`relative z-10 w-80 max-w-[85vw] h-full p-5 border-r flex flex-col justify-between overflow-y-auto shadow-2xl ${
               theme === "dark"
                 ? "bg-slate-950 border-slate-800 text-white"
                 : "bg-white border-slate-200 text-slate-900"
             }`}
           >
             <div>
-              <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-700/30">
-                <span className="font-bold text-base">{t.managementMenu}</span>
+              {/* Drawer Üst Başlık */}
+              <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-700/30">
+                <span className="text-lg font-extrabold bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent">
+                  UniBadge
+                </span>
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
@@ -551,6 +582,230 @@ export default function Navbar({ userProfile }: NavbarProps) {
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              {/* MOBİL GEZİNME MENÜSÜ (Sadece küçük ekranlarda md:hidden) */}
+              <div className="md:hidden mb-6 pb-5 border-b border-slate-700/30">
+                <p className="text-[11px] font-bold uppercase tracking-wider opacity-50 mb-2.5 px-1">
+                  {t.navigationTitle}
+                </p>
+
+                <div className="space-y-1">
+                  {/* Ana Sayfa */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetFilters();
+                      navigateMobile("/");
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${mobileRowStyle}`}
+                  >
+                    <Home className="w-4 h-4 text-purple-400" />
+                    <span>{t.home}</span>
+                  </button>
+
+                  {/* Üniversiteler Akordeon */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMobileAccordion((prev) => (prev === "universities" ? null : "universities"))
+                      }
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${mobileRowStyle}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Building2 className="w-4 h-4 text-indigo-400" />
+                        <span>{t.universities}</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 opacity-70 transition-transform ${
+                          mobileAccordion === "universities" ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {mobileAccordion === "universities" && (
+                      <div className="pl-7 pr-2 py-1 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedUniversity(null);
+                            navigateMobile("/universities");
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold ${itemHover}`}
+                        >
+                          {t.allUniversities}
+                        </button>
+                        {universities.map((uni) => (
+                          <button
+                            key={uni.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedUniversity(uni.id);
+                              navigateMobile(`/universities/${uni.id}`);
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-xs ${itemHover}`}
+                          >
+                            {lang === "tr" ? uni.nameTr : uni.nameEn}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Kulüpler Akordeon */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMobileAccordion((prev) => (prev === "clubs" ? null : "clubs"))
+                      }
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${mobileRowStyle}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Users className="w-4 h-4 text-purple-400" />
+                        <span>{t.clubs}</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 opacity-70 transition-transform ${
+                          mobileAccordion === "clubs" ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {mobileAccordion === "clubs" && (
+                      <div className="pl-7 pr-2 py-1 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => navigateMobile("/clubs")}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold ${itemHover}`}
+                        >
+                          {t.clubs}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigateMobile("/clubs?tab=following")}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs ${itemHover}`}
+                        >
+                          {t.followedClubs}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Sponsorlar Akordeon */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMobileAccordion((prev) => (prev === "sponsors" ? null : "sponsors"))
+                      }
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${mobileRowStyle}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Gift className="w-4 h-4 text-emerald-400" />
+                        <span>{t.sponsors}</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 opacity-70 transition-transform ${
+                          mobileAccordion === "sponsors" ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {mobileAccordion === "sponsors" && (
+                      <div className="pl-7 pr-2 py-1 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSponsorFilter("main");
+                            navigateMobile("/sponsors");
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs ${itemHover}`}
+                        >
+                          {t.mainSponsors}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSponsorFilter("event");
+                            navigateMobile("/sponsors");
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs ${itemHover}`}
+                        >
+                          {t.eventSponsors}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Rozetler Akordeon */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMobileAccordion((prev) => (prev === "badges" ? null : "badges"))
+                      }
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${mobileRowStyle}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Award className="w-4 h-4 text-amber-400" />
+                        <span>{t.badges}</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 opacity-70 transition-transform ${
+                          mobileAccordion === "badges" ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {mobileAccordion === "badges" && (
+                      <div className="pl-7 pr-2 py-1 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBadgeFilter("all");
+                            navigateMobile("/badges");
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs ${itemHover}`}
+                        >
+                          {t.allBadges}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBadgeFilter("collectible");
+                            navigateMobile("/badges");
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs ${itemHover}`}
+                        >
+                          {t.collectibleBadges}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBadgeFilter("mine");
+                            navigateMobile("/badges");
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-xs ${itemHover}`}
+                        >
+                          {t.myCollectedBadges}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Profilim */}
+                  <button
+                    type="button"
+                    onClick={() => navigateMobile("/profile")}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${mobileRowStyle}`}
+                  >
+                    <User className="w-4 h-4 text-purple-400" />
+                    <span>{t.myProfile}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* YÖNETİM PANELİ BÖLÜMÜ (Masaüstü & Mobil Ortak) */}
+              <p className="text-[11px] font-bold uppercase tracking-wider opacity-50 mb-3 px-1">
+                {t.managementMenu}
+              </p>
 
               <div className="space-y-3">
                 <button
@@ -575,6 +830,31 @@ export default function Navbar({ userProfile }: NavbarProps) {
                       {!isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700/40">Admin</span>}
                     </div>
                     <p className="text-xs opacity-70 mt-0.5">{t.addEventDesc}</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleGoAddBadge}
+                  className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 cursor-pointer ${
+                    isAdmin
+                      ? theme === "dark"
+                        ? "bg-slate-900 border-indigo-500/40 hover:bg-indigo-500/15"
+                        : "bg-indigo-50/70 border-indigo-200 hover:bg-indigo-100/70"
+                      : theme === "dark"
+                      ? "bg-slate-900/40 border-slate-800 opacity-65 hover:opacity-90"
+                      : "bg-slate-50 border-slate-200 opacity-70 hover:opacity-95"
+                  }`}
+                >
+                  <div className="p-2 rounded-lg bg-indigo-500/20 text-indigo-400 shrink-0">
+                    {isAdmin ? <Award className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+                  </div>
+                  <div>
+                    <div className="font-semibold text-sm flex items-center gap-1.5">
+                      <span>{t.addBadge}</span>
+                      {!isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700/40">Admin</span>}
+                    </div>
+                    <p className="text-xs opacity-70 mt-0.5">{t.addBadgeDesc}</p>
                   </div>
                 </button>
 
@@ -613,7 +893,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
               )}
             </div>
 
-            <div className="pt-4 border-t border-slate-700/30 text-xs opacity-60">
+            <div className="pt-4 mt-6 border-t border-slate-700/30 text-xs opacity-60">
               {lang === "tr" ? "Mevcut Rol:" : "Current Role:"}{" "}
               <strong className="uppercase text-purple-400">{role}</strong>
             </div>
