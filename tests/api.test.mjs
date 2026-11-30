@@ -335,3 +335,15 @@ test('claim uses persisted custom metadata when queuing the NFT mint job',async(
   assert.equal((await route.POST(post({event_id:eventId,qr_token:'qr'}))).status,202);
   assert.equal(h.calls.find(c=>c.table==='badge_mint_jobs').operations.find(op=>op[0]==='upsert')[1].metadata_uri,'ipfs://bafyCustomMetadata');
 });
+
+test('student, admin and sponsor workflows reject every other role before business operations',async()=>{
+ const cases=[['app/api/events/route.ts','POST','admin'],['app/api/events/distribute/route.ts','POST','admin'],['app/api/deposits/reconcile/route.ts','POST','admin'],['app/api/rewards/route.ts','POST','sponsor'],['app/api/coupons/redeem/route.ts','POST','sponsor'],['app/api/rewards/eligibility/route.ts','POST','sponsor'],['app/api/coupons/route.ts','POST','student'],['app/api/claim/route.ts','POST','student'],['app/api/attendance/route.ts','POST','student'],['app/api/rsvp/route.ts','POST','student']];
+ for(const[file,method,allowed]of cases){
+  for(const role of ['student','admin','sponsor'].filter(r=>r!==allowed)){
+   const h=harness([{data:{id:studentId,wallet_address:address,role},error:null}]);
+   const route=h.load(file,{'@/lib/claim':{},'@/lib/attendance':{}});
+   const response=await route[method](post({}));assert.equal(response.status,403,`${role} must not enter ${file}`);
+   assert.equal(h.calls.length,1,'only the session identity lookup may run');
+  }
+ }
+});

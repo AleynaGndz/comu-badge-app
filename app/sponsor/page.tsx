@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
+import { canManageSponsorship } from "../../lib/sponsor-access";
 import Link from "next/link";
 import {
   Gift,
@@ -29,6 +31,12 @@ interface RewardItem {
 }
 
 export default function SponsorPage() {
+  const { publicKey } = useWallet();
+  const walletAddress = publicKey?.toBase58() ?? null;
+  return <SponsorContent key={walletAddress ?? "disconnected"} walletAddress={walletAddress} />;
+}
+
+function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
   const { lang, theme, customBadges } = useAppSettings();
   const isDark = theme === "dark";
 
@@ -61,15 +69,18 @@ export default function SponsorPage() {
   }>(null);
 
   useEffect(() => {
+    let active = true;
     fetch("/api/auth/me")
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.user) setUserProfile(data.user);
+        if (active && data.success && data.user?.wallet_address === walletAddress) setUserProfile(data.user);
       })
-      .finally(() => setLoadingAuth(false));
-  }, []);
+      .catch(() => { if (active) setUserProfile(null); })
+      .finally(() => { if (active) setLoadingAuth(false); });
+    return () => { active = false; };
+  }, [walletAddress]);
 
-  const canAccess = userProfile?.role === "admin" || userProfile?.role === "sponsor";
+  const canAccess = canManageSponsorship(userProfile, walletAddress);
 
   useEffect(() => {
     if (!canAccess) return;
@@ -212,8 +223,8 @@ export default function SponsorPage() {
             </h1>
             <p className={`text-sm ${mutedText}`}>
               {lang === "tr"
-                ? "Sponsorluk paneline yalnızca Admin ve Sponsor yetkisine sahip hesaplar erişebilir."
-                : "Only Admin and Sponsor accounts can access the sponsorship panel."}
+                ? "Sponsorluk paneli için bağlı cüzdanınızla Sponsor hesabına giriş yapmalısınız."
+                : "Sign in to a Sponsor account with your connected wallet to access this panel."}
             </p>
           </div>
         ) : (
