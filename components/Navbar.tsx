@@ -265,11 +265,13 @@ export default function Navbar({ userProfile }: NavbarProps) {
                 resetFilters();
                 closeAllMenus();
               }}
-              className="flex items-center justify-center px-1 sm:px-2 group shrink-0"
+              className="flex items-center justify-center px-1 sm:px-2 mr-1 lg:mr-4 group shrink-0"
             >
-              <span className="text-lg sm:text-2xl xl:text-[26px] font-extrabold tracking-tight bg-gradient-to-r from-purple-400 to-indigo-400 bg-clip-text text-transparent whitespace-nowrap">
-                UniBadge
-              </span>
+              <img
+                src="/logo.svg"
+                alt="UniBadge"
+                className="h-7 sm:h-9 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+              />
             </Link>
           </div>
 
