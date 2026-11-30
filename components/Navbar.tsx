@@ -186,16 +186,6 @@ export default function Navbar({ userProfile }: NavbarProps) {
     setPinnedDropdown(null);
   };
 
-  const scrollToSection = (id: string) => {
-    closeAllMenus();
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    } else {
-      router.push(`/#${id}`);
-    }
-  };
-
   const dropdownBg =
     theme === "dark"
       ? "bg-slate-900/95 border-slate-700/80 text-slate-200 shadow-2xl"
@@ -322,7 +312,7 @@ export default function Navbar({ userProfile }: NavbarProps) {
                 )}
               </div>
 
-              {/* Kulüpler (Sadece Kulüpler & Takip Ettiklerim) */}
+              {/* Kulüpler */}
               <div
                 className="relative"
                 onMouseEnter={() => handleMenuEnter("clubs")}
@@ -397,7 +387,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setSponsorFilter("main");
-                          scrollToSection("sponsorlar");
+                          closeAllMenus();
+                          router.push("/sponsors");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -407,7 +398,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setSponsorFilter("event");
-                          scrollToSection("sponsorlar");
+                          closeAllMenus();
+                          router.push("/sponsors");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -445,7 +437,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setBadgeFilter("all");
-                          scrollToSection("rozet-katalogu");
+                          closeAllMenus();
+                          router.push("/badges");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -455,7 +448,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setBadgeFilter("collectible");
-                          scrollToSection("rozet-katalogu");
+                          closeAllMenus();
+                          router.push("/badges");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
@@ -465,7 +459,8 @@ export default function Navbar({ userProfile }: NavbarProps) {
                         type="button"
                         onClick={() => {
                           setBadgeFilter("mine");
-                          scrollToSection("koleksiyonum");
+                          closeAllMenus();
+                          router.push("/badges");
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition cursor-pointer ${itemHover}`}
                       >
