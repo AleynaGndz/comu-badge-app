@@ -15,6 +15,7 @@ import {
   CalendarPlus,
   Gift,
   Lock,
+  Award
 } from "lucide-react";
 import { useAppSettings } from "../context/AppSettingsContext";
 import { useUniversities } from "../hooks/useUniversities";
@@ -148,7 +149,9 @@ export default function Navbar({ userProfile }: NavbarProps) {
     myProfile: lang === "tr" ? "Profilim" : "My Profile",
     managementMenu: lang === "tr" ? "Yönetim Paneli" : "Management Panel",
     addEvent: lang === "tr" ? "Etkinlik Ekle" : "Add Event",
-    addEventDesc: lang === "tr" ? "Etkinlik, QR ve yeni rozet tanımla" : "Create events, QR & new badges",
+    addEventDesc: lang === "tr" ? "Etkinlik ve canlı QR kodlarını yönet" : "Manage events & live QR codes",
+    addBadge: lang === "tr" ? "Rozet Ekle & Yönet" : "Add & Manage Badges",
+    addBadgeDesc: lang === "tr" ? "Yeni cNFT rozeti ekle, düzenle veya sil" : "Create, edit or delete cNFT badges",
     addSponsor: lang === "tr" ? "Sponsorluk Ekle" : "Add Sponsorship",
     addSponsorDesc: lang === "tr" ? "Ödül ve indirim kampanyaları yönet" : "Manage rewards & discount campaigns",
     adminOnlyErr:
@@ -169,6 +172,15 @@ export default function Navbar({ userProfile }: NavbarProps) {
     setAccessDeniedMsg(null);
     setSidebarOpen(false);
     router.push("/admin");
+  };
+  const handleGoAddBadge = () => {
+    if (!isAdmin) {
+      setAccessDeniedMsg(t.adminOnlyErr);
+      return;
+    }
+    setAccessDeniedMsg(null);
+    setSidebarOpen(false);
+    router.push("/admin/badges");
   };
 
   const handleGoAddSponsor = () => {
@@ -571,6 +583,31 @@ export default function Navbar({ userProfile }: NavbarProps) {
                     </div>
                     <p className="text-xs opacity-70 mt-0.5">{t.addEventDesc}</p>
                   </div>
+                </button>
+
+                <button
+                type="button"
+                onClick={handleGoAddBadge}
+                className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 cursor-pointer ${
+                  isAdmin
+                    ? theme === "dark"
+                      ? "bg-slate-900 border-indigo-500/40 hover:bg-indigo-500/15"
+                      : "bg-indigo-50/70 border-indigo-200 hover:bg-indigo-100/70"
+                    : theme === "dark"
+                    ? "bg-slate-900/40 border-slate-800 opacity-65 hover:opacity-90"
+                    : "bg-slate-50 border-slate-200 opacity-70 hover:opacity-95"
+                }`}
+              >
+                <div className="p-2 rounded-lg bg-indigo-500/20 text-indigo-400 shrink-0">
+                  {isAdmin ? <Award className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+                </div>
+                <div>
+                  <div className="font-semibold text-sm flex items-center gap-1.5">
+                    <span>{t.addBadge}</span>
+                    {!isAdmin && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700/40">Admin</span>}
+                  </div>
+                  <p className="text-xs opacity-70 mt-0.5">{t.addBadgeDesc}</p>
+                </div>
                 </button>
 
                 <button
