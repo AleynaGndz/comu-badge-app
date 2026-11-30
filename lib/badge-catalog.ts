@@ -11,9 +11,9 @@ export async function metadataForBadge(value: unknown): Promise<string> {
   if (typeof value !== "string" || !value || value.length > 150) {
     throw new ApiError("Select a valid badge_key", 400);
   }
-  // Preserve existing on-chain metadata and legacy keys, including Unicode keys.
-  if (Object.hasOwn(badgeCatalog, value)) return badgeCatalog[value];
-  if (!/^[a-z][a-z0-9_]{0,63}$/.test(value)) throw new ApiError("Select a valid badge_key", 400);
+  // Legacy Unicode keys are valid, but a deleted catalog row must never be
+  // resurrected by the static fallback when creating an event or reward.
+  if (!Object.hasOwn(badgeCatalog, value) && !/^[a-z][a-z0-9_]{0,63}$/.test(value)) throw new ApiError("Select a valid badge_key", 400);
   const { data, error } = await supabase.from("badge_catalog")
     .select("metadata_uri").eq("badge_key", value).maybeSingle();
   if (error) throw error;

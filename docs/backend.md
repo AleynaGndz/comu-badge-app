@@ -689,3 +689,42 @@ cleaned in bounded, nonblocking batches as requests arrive. Fixed windows can
 allow a burst across a boundary; these are application abuse limits, not DDoS
 protection or a substitute for edge/network traffic controls. Anonymous random
 wallet floods still require those controls. No new provider or env key is needed.
+
+### Editing and deleting badge catalog entries
+
+Migration: `20261130135446_badge_catalog_management.sql` (apply before route
+release). Existing events and reward requirements must all reference catalog
+rows; the migration deliberately fails rather than silently changing orphaned
+assignments. Foreign keys and indexes protect both past/current events and
+inactive/expired reward requirements, including concurrent assignments.
+
+- Admin-only `PATCH /api/badges/catalog` accepts `badge_key` plus at least one of
+  `tr_title`, `en_title` (150 characters), `tr_desc`, `en_desc` (2000 characters).
+  Only supplied fields change. Empty/whitespace or null clears a field. Unknown
+  fields, including `image_url`, `metadata_uri`, and ownership fields, return 400.
+  Existing Unicode legacy keys are accepted. Returns `{success:true,badge}`;
+  a missing key returns 404. This edits catalog display text, not issued NFT
+  metadata or uploaded JSON files.
+- Admin-only `DELETE /api/badges/catalog?badge_key=...` returns
+  `{success:true,badge_key}`. Missing records return 404. A reference from any
+  event or reward requirement returns 409. The service-only transactional
+  `delete_catalog_badge` RPC checks the admin role, locks the catalog row, and
+  uses database foreign keys as the final assignment/delete race guard.
+- Assets and on-chain NFTs are retained. Deleting a catalog row does not burn a
+  badge or remove its public metadata. Removed static legacy keys are not
+  resurrected by `badges.json` during event/reward validation; legacy POST keys
+  remain reserved to prevent replacing their historical metadata.
+- Browser database roles still have no catalog access. Service-role UPDATE is
+  granted only for the four text columns; metadata/image/key edits are denied.
+
+### Sample university/club catalog for the test platform
+
+`20261130140321_seed_demo_universities_clubs.sql` seeds the four universities
+already present in `lib/universities.ts`: COMU (3 clubs), AGU (2), ITU (2), and
+METU/ODTU (2). It is applied to the shared test database. New club descriptions
+are labeled as samples; records do not imply verified institutional onboarding.
+Existing COMU/Muhendishane IDs, administrators and event links are preserved.
+New sample clubs have no administrator assigned. Reapplying the seed does not
+create duplicates or overwrite edited records. University slugs remain stable;
+club IDs returned by the API are database UUIDs, not the old mock-data slugs.
+The public list and detail APIs require no code or response-shape changes.
