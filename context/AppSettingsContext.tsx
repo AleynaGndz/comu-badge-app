@@ -75,8 +75,19 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   }, [savedBadges]);
 
   useEffect(() => {
-    document.documentElement.classList.remove("dark", "light");
-    document.documentElement.classList.add(theme);
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    root.classList.remove("dark", "light");
+    root.classList.add(theme);
+    localStorage.setItem("unibadge_theme", theme);
+
+    const timer = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("theme-switching");
+      });
+    });
+
+    return () => cancelAnimationFrame(timer);
   }, [theme]);
 
   const setLang = (newLang: Lang) => {

@@ -24,6 +24,7 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
 html,
 body {
   width: 100%;
@@ -35,6 +36,9 @@ body {
   position: relative;
 }
 
+/* =========================================
+   KOYU MOD (DARK MODE) ARKA PLANLAR
+   ========================================= */
 html.dark,
 html.dark body {
   width: 100%;
@@ -47,19 +51,30 @@ html.dark body {
   position: relative;
 }
 
+/* Masaüstü Koyu Mod (1920x1080) */
 html.dark body::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   background-color: #020617;
-  background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.25), rgba(2, 6, 23, 0.55)), url('/background.png');
-  background-size: 100% 100%;
+  background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.2), rgba(2, 6, 23, 0.5)), url('/background-dark.png');
+  background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
   pointer-events: none;
 }
 
+/* Mobil Koyu Mod (1080x1920) */
+@media (max-width: 768px) {
+  html.dark body::before {
+    background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.2), rgba(2, 6, 23, 0.5)), url('/background-mobile.png');
+  }
+}
+
+/* =========================================
+   AÇIK MOD (LIGHT MODE) ARKA PLANLAR
+   ========================================= */
 html.light,
 html.light body {
   width: 100%;
@@ -67,13 +82,35 @@ html.light body {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-  background-color: #f8fafc !important;
-  background-image:
-    radial-gradient(circle at 20% 25%, rgba(168, 85, 247, 0.16), transparent 45%),
-    radial-gradient(circle at 80% 75%, rgba(99, 102, 241, 0.14), transparent 45%) !important;
-  background-attachment: fixed !important;
+  background-color: transparent !important;
   color: #0f172a;
+  position: relative;
 }
+
+/* Masaüstü Açık Mod (1920x1080) */
+html.light body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-color: #f8fafc;
+  background-image: linear-gradient(to bottom, rgba(248, 250, 252, 0.2), rgba(248, 250, 252, 0.45)), url('/background-light.png');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+/* Mobil Açık Mod (1080x1920) */
+@media (max-width: 768px) {
+  html.light body::before {
+    background-image: linear-gradient(to bottom, rgba(248, 250, 252, 0.2), rgba(248, 250, 252, 0.45)), url('/background-light-mobile.png');
+  }
+}
+
+/* =========================================
+   MOBİL CÜZDAN BUTONU AYARI
+   ========================================= */
 @media (max-width: 640px) {
   .wallet-adapter-button {
     height: 36px !important;
@@ -86,4 +123,10 @@ html.light body {
     height: 16px !important;
     margin-right: 6px !important;
   }
+  /* Tema değişimi sırasında buton ve kart geçiş gecikmesini önle */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
 }
