@@ -536,7 +536,7 @@ export default function Home() {
     return true;
   });
 
-  const nowSnapshot = Date.now();
+  const nowSnapshot = nowMs;
   const activeOrUpcomingCount = filteredEvents.filter((ev) => {
     const closeMs = new Date(ev.event_date).getTime() + 2 * 60 * 60 * 1000;
     return nowSnapshot <= closeMs;
@@ -887,7 +887,6 @@ export default function Home() {
           </div>
 
           {(() => {
-            const nowMs = Date.now();
             const visibleEvents = filteredEvents.filter((ev) => {
               if (
                 eventSearch.trim() &&
