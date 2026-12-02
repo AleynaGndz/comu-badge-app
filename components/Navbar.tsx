@@ -232,12 +232,12 @@ export default function Navbar({ userProfile }: NavbarProps) {
     <>
       <header
         ref={navRef}
-        className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-md border-b transition-transform duration-300 ${
-          navVisible ? "translate-y-0" : "-translate-y-full"
+        className={`sticky top-0 z-50 backdrop-blur-sm border-b transition-transform duration-300 ${
+          navVisible ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0 pointer-events-none"
         } ${
           theme === "dark"
-            ? "bg-slate-950/90 border-slate-800/80 text-white"
-            : "bg-white/95 border-slate-200 text-slate-900"
+            ? "bg-slate-950/45 border-slate-800/50 text-white"
+            : "bg-white/25 border-purple-200/40 text-slate-900"
         }`}
       >
         <div className="w-full px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2">

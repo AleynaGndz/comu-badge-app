@@ -123,4 +123,10 @@ html.light body::before {
     height: 16px !important;
     margin-right: 6px !important;
   }
+  /* Tema değişimi sırasında buton ve kart geçiş gecikmesini önle */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
 }
