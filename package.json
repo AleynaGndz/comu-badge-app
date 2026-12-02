@@ -15,7 +15,8 @@
     "worker:local": "node scripts/local-worker.mjs",
     "worker:status": "node scripts/local-worker.mjs --status",
     "worker:stop": "node scripts/local-worker.mjs --stop",
-    "worker:once": "node scripts/local-worker.mjs --once"
+    "worker:once": "node scripts/local-worker.mjs --once",
+    "test:concurrency": "node scripts/test-concurrency.mjs"
   },
   "dependencies": {
     "@metaplex-foundation/mpl-bubblegum": "6.0.0",
@@ -46,6 +47,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "pg": "8.23.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5"
   }

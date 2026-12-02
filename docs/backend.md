@@ -728,3 +728,41 @@ New sample clubs have no administrator assigned. Reapplying the seed does not
 create duplicates or overwrite edited records. University slugs remain stable;
 club IDs returned by the API are database UUIDs, not the old mock-data slugs.
 The public list and detail APIs require no code or response-shape changes.
+
+### Isolated concurrency and burst tests
+
+Run `npm run test:concurrency` with Docker running. The runner starts a disposable
+Postgres 17 container on a random loopback port, creates a uniquely named database,
+applies the real migrations, and removes the database/container after the run.
+It never loads `.env.local` or uses Supabase or Solana credentials. Existing Docker
+containers and application databases are retained. Ordinary `npm run test:backend`
+does not require Docker; the multi-connection suite is a separate command.
+
+CI provides a temporary Postgres service through `CAMPUS_TEST_POSTGRES_URL`, pointing
+to its loopback `/postgres` control database. The runner still creates and drops
+only its own random test database. Hosted addresses, unrelated database names,
+connection-string query overrides and invalid run IDs are rejected. Never point
+this variable at a shared database service. Prefer the default disposable Docker
+container for local runs.
+
+The HTTP harness executes the real coupon and attendance handlers, database-backed
+role validation, rate limiter, SQL functions, triggers and background-worker
+orchestrator over up to 50 separate service-role connections. Auth session lookup
+and Solana processors are test doubles. Fifty requests sharing one QR produce one
+attendance, one mint job and one full refund. Last-credit coupon races are repeated
+ten times against two different campaigns. Lock contention is observed through
+`pg_stat_activity`, rather than inferred from `Promise.all` alone. Same-campaign
+retries, the real coupon rate limit, overlapping workers and expired lease tokens
+are also checked.
+
+The 5/20/50-user levels each run one paid-attendance burst, drain the queue with two
+workers, and run one coupon burst. Each student must finish with one minted badge,
+one full refund, one coupon and no remaining spendable credit. Fake chain operations
+are counted to reject duplicates. Results, HTTP status counts, p50/p95/max timings,
+queue wait and worker durations are saved to `.local-worker/concurrency-report.json`.
+The CI `concurrency` job uploads this file as an artifact after a successful run.
+
+These are local handler/database measurements, not a sustained load test or a
+Vercel/Solana capacity benchmark. They exclude Next.js routing, wallet signatures,
+TLS, real RPC latency and deployment resource limits. No frontend code, real SOL,
+NFT mint/burn or live data mutation is involved.
