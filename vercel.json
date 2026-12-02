@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run lint:backend && npm run typecheck:backend && npm run test:backend && npm run build"
+}
