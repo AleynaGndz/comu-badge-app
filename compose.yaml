@@ -1,0 +1,20 @@
+name: unibadge
+
+services:
+  app:
+    image: unibadge:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    init: true
+    env_file:
+      - .env.local
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      # The existing live scheduler targets Vercel, not this local container.
+      BACKGROUND_JOBS_ENABLED: ${DOCKER_BACKGROUND_JOBS_ENABLED:-false}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    restart: unless-stopped

@@ -1,0 +1,36 @@
+# Allow only application/build inputs. Local credentials, caches and Git history
+# must not enter any build stage, including the context sent to Docker.
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!tsconfig.backend.json
+!eslint.config.mjs
+!postcss.config.mjs
+!badges.json
+!app/
+!app/**
+!components/
+!components/**
+!context/
+!context/**
+!hooks/
+!hooks/**
+!lib/
+!lib/**
+!public/
+!public/**
+!scripts/
+!scripts/**
+!tests/
+!tests/**
+!supabase/
+!supabase/migrations/
+!supabase/migrations/**
+**/.env*
+**/*.pem
+**/*.key
+**/node_modules
+**/.DS_Store

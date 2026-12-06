@@ -766,3 +766,50 @@ These are local handler/database measurements, not a sustained load test or a
 Vercel/Solana capacity benchmark. They exclude Next.js routing, wallet signatures,
 TLS, real RPC latency and deployment resource limits. No frontend code, real SOL,
 NFT mint/burn or live data mutation is involved.
+
+### Running the application in Docker
+
+Docker runs the Next.js application and its API routes in production mode using
+Node 22. Supabase and Solana remain external services; no application database is
+created or migrated by Compose. Vercel deployments and the existing local
+`npm run dev` workflow are retained.
+
+With Docker running and your existing `.env.local` configured:
+
+```sh
+docker compose up --build -d
+docker compose ps
+docker compose logs -f app
+```
+
+Open `http://localhost:3000`. If another local server uses that port, run
+`APP_PORT=3002 docker compose up --build -d` and open `http://localhost:3002`.
+Stop the container with `docker compose down`. Rebuild after source changes;
+this production container does not use hot reload or mount the source directory.
+
+The multi-stage Dockerfile installs from `package-lock.json`, generates standalone
+output after backend lint/type/tests pass, and copies only runtime dependencies, static assets and public files to the
+final image. It runs as the unprivileged `node` user. The `DOCKER_BUILD=1` flag only
+changes Docker's build output; ordinary builds retain their existing configuration.
+The health check expects an unauthenticated 401 from `/api/auth/me` and makes no
+database or blockchain calls.
+
+The build-context allowlist excludes `.env.local`, other environment files, Git
+history, host dependencies, caches, test reports and private key files. Compilation
+uses non-secret placeholders. Compose supplies runtime configuration from the
+local environment file; never commit that file or pass live credentials as build
+arguments. Avoid printing resolved `docker compose config` output because it can
+contain the runtime environment; use `docker compose config --quiet` to validate.
+
+The internal background-jobs endpoint is disabled in the local container by
+default. Existing live scheduling continues to target Vercel. A separately
+deployed Docker instance needs its own reachable HTTPS address and scheduler;
+enable its endpoint explicitly with `DOCKER_BACKGROUND_JOBS_ENABLED=true` and
+configure the matching `CRON_SECRET`. Compose does not start a second local worker.
+The separate `npm run test:concurrency` command still manages its own disposable
+Postgres container and does not use this application's Compose service.
+
+The `docker-image` CI job builds the image and probes its standalone server and
+static assets using dummy runtime credentials. It verifies non-root execution
+and the absence of a baked service key or root environment files; it does not
+query the shared database or submit blockchain transactions.

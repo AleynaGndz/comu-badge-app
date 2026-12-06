@@ -75,3 +75,38 @@ jobs:
           # Build-time placeholders only. No production database or wallet access.
           SUPABASE_URL: https://ci-build.invalid
           SUPABASE_SERVICE_ROLE_KEY: ci-build-placeholder-not-a-secret
+
+  docker-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker build -t unibadge:ci .
+      - name: Check standalone server without production credentials
+        run: |
+          trap 'docker rm -f unibadge-ci >/dev/null 2>&1 || true' EXIT
+          docker run --detach --name unibadge-ci \
+            --publish 127.0.0.1:3000:3000 \
+            --env SUPABASE_URL=https://docker-runtime.invalid \
+            --env SUPABASE_SERVICE_ROLE_KEY=ci-runtime-placeholder \
+            unibadge:ci
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          let ready = false;
+          for (let attempt = 0; attempt < 30; attempt++) {
+            try {
+              const response = await fetch('http://127.0.0.1:3000/api/auth/me', {signal: AbortSignal.timeout(2000)});
+              if (response.status === 401) { ready = true; break; }
+            } catch { /* Server is still starting. */ }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          assert.ok(ready, 'Standalone server did not become ready');
+          for (const path of ['/', '/logo.svg']) {
+            const response = await fetch('http://127.0.0.1:3000' + path, {signal: AbortSignal.timeout(5000)});
+            assert.equal(response.status, 200, path);
+          }
+          JS
+          docker run --rm --entrypoint node unibadge:ci -e 'const fs=require("fs");if(process.getuid()===0||process.env.SUPABASE_SERVICE_ROLE_KEY||fs.readdirSync("/app").some(f=>f.startsWith(".env")))process.exit(1)'
