@@ -16,15 +16,10 @@ import {
   Check,
   X,
 } from "lucide-react";
-import Navbar from "../../../components/Navbar";
+import BadgeImage from "../../../components/BadgeImage";
+import ConfirmModal from "../../../components/ConfirmModal";
 import { useAppSettings } from "../../../context/AppSettingsContext";
-
-interface UserProfile {
-  id: string;
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
+import { useAuth } from "../../../context/AuthContext";
 
 interface CatalogBadge {
   badge_key: string;
@@ -37,16 +32,14 @@ interface CatalogBadge {
 }
 
 export default function AdminBadgesPage() {
-  const { publicKey, signMessage } = useWallet();
-  const { lang, theme, addCustomBadge } = useAppSettings();
+  const { publicKey } = useWallet();
+  const { lang, theme } = useAppSettings();
+  const { userProfile, authLoading, authError, signIn } = useAuth();
   const isDark = theme === "dark";
-
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
 
   const [badges, setBadges] = useState<CatalogBadge[]>([]);
   const [loadingBadges, setLoadingBadges] = useState(true);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
 
   // Yeni Rozet Formu
   const [badgeTrTitle, setBadgeTrTitle] = useState("");
@@ -88,68 +81,8 @@ export default function AdminBadgesPage() {
       .catch(() => setLoadingBadges(false));
   }, [loadCatalog]);
 
-  useEffect(() => {
-    let active = true;
-    const currentWallet = publicKey ? publicKey.toBase58() : null;
-
-    fetch("/api/auth/me")
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active) return;
-        if (data.success && data.user && (!currentWallet || data.user.wallet_address === currentWallet)) {
-          setUserProfile(data.user);
-        } else {
-          setUserProfile(null);
-        }
-      })
-      .catch(() => {
-        if (active) setUserProfile(null);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [publicKey]);
-
   const handleAdminLogin = async () => {
-    if (!publicKey || !signMessage) {
-      setAuthError(lang === "tr" ? "Cüzdan mesaj imzalamayı desteklemiyor." : "Wallet does not support signing.");
-      return;
-    }
-
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      const walletAddress = publicKey.toBase58();
-      const nonceRes = await fetch("/api/auth/nonce", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wallet_address: walletAddress }),
-      });
-      const nonceData = await nonceRes.json();
-      if (!nonceRes.ok || !nonceData.success) throw new Error(nonceData.message || "Nonce alınamadı.");
-
-      const encodedMessage = new TextEncoder().encode(nonceData.message);
-      const signatureBytes = await signMessage(encodedMessage);
-
-      const loginRes = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wallet_address: walletAddress,
-          nonce: nonceData.nonce,
-          signature: Array.from(signatureBytes),
-        }),
-      });
-      const loginData = await loginRes.json();
-      if (!loginRes.ok || !loginData.success) throw new Error(loginData.message || "Giriş doğrulanamadı.");
-
-      setUserProfile(loginData.user);
-    } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : "Oturum açılamadı.");
-    } finally {
-      setAuthLoading(false);
-    }
+    await signIn();
   };
 
   const handleBadgeFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -223,15 +156,6 @@ export default function AdminBadgesPage() {
           data.message || (lang === "tr" ? "Rozet veritabanına kaydedilemedi." : "Failed to save badge.")
         );
       }
-
-      addCustomBadge({
-        key: finalKey,
-        imageUrl: data.badge?.image_url || cleanImg,
-        trTitle: trTitleVal,
-        enTitle: enTitleVal,
-        trDesc: trDescVal,
-        enDesc: enDescVal,
-      });
 
       await loadCatalog();
       setBadgeTrTitle("");
@@ -371,8 +295,6 @@ export default function AdminBadgesPage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
         {/* Oturum Çubuğu */}
         <div className={`mb-8 p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${cardSurface}`}>
@@ -464,10 +386,11 @@ export default function AdminBadgesPage() {
               <form onSubmit={handleCreateBadge} className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="badge-tr-title" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Rozet Adı (Türkçe)" : "Badge Name (Turkish)"}
                     </label>
                     <input
+                      id="badge-tr-title"
                       type="text"
                       required
                       placeholder="Örn: Yapay Zeka Zirvesi"
@@ -477,10 +400,11 @@ export default function AdminBadgesPage() {
                     />
                   </div>
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="badge-en-title" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Rozet Adı (İngilizce — Anahtar Üretir)" : "Badge Name (English — Generates Key)"}
                     </label>
                     <input
+                      id="badge-en-title"
                       type="text"
                       required
                       placeholder="e.g. AI Summit 2026"
@@ -493,10 +417,11 @@ export default function AdminBadgesPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="badge-tr-desc" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Kısa Açıklama (TR)" : "Short Description (TR)"}
                     </label>
                     <input
+                      id="badge-tr-desc"
                       type="text"
                       placeholder="Teknoloji Zirvesi Katılım Rozeti"
                       value={badgeTrDesc}
@@ -505,10 +430,11 @@ export default function AdminBadgesPage() {
                     />
                   </div>
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="badge-en-desc" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Kısa Açıklama (EN)" : "Short Description (EN)"}
                     </label>
                     <input
+                      id="badge-en-desc"
                       type="text"
                       placeholder="Tech Summit Attendance Badge"
                       value={badgeEnDesc}
@@ -519,11 +445,12 @@ export default function AdminBadgesPage() {
                 </div>
 
                 <div>
-                  <label className={`block text-xs mb-1 ${mutedText}`}>
+                  <label htmlFor="badge-image-url" className={`block text-xs mb-1 ${mutedText}`}>
                     {lang === "tr" ? "Rozet Görseli (URL / IPFS veya Dosya Yükle)" : "Badge Image (URL / IPFS or Upload)"}
                   </label>
                   <div className="flex gap-2">
                     <input
+                      id="badge-image-url"
                       type="text"
                       placeholder="https://... veya ipfs://..."
                       value={badgeImageUrl.startsWith("data:") ? "(Bilgisayardan görsel seçildi)" : badgeImageUrl}
@@ -540,9 +467,12 @@ export default function AdminBadgesPage() {
 
                 {badgeImageUrl && (
                   <div className="flex items-center gap-3 p-3 rounded-xl border border-indigo-500/30 bg-indigo-500/10 max-w-md">
-                    <div className="w-14 h-14 rounded-full bg-slate-900 p-1.5 flex items-center justify-center overflow-hidden shrink-0">
-                      <img src={badgeImageUrl} alt="Preview" className="w-full h-full object-contain" />
-                    </div>
+                    <BadgeImage
+                      uri={badgeImageUrl}
+                      alt="Preview"
+                      size="xs"
+                      alwaysCircle
+                    />
                     <div className="text-xs">
                       <p className="font-bold">
                         {badgeTrTitle || "TR Başlık"} / {badgeEnTitle || "EN Title"}
@@ -620,13 +550,13 @@ export default function AdminBadgesPage() {
                       >
                         <div>
                           <div className="flex items-center gap-3 mb-3">
-                            <div className="w-16 h-16 rounded-full bg-slate-900 p-1.5 flex items-center justify-center overflow-hidden shrink-0">
-                              <img
-                                src={`/api/badge-image?uri=${encodeURIComponent(b.metadata_uri)}`}
-                                alt={b.badge_key}
-                                className="w-full h-full object-contain mix-blend-lighten"
-                              />
-                            </div>
+                            <BadgeImage
+                              uri={b.metadata_uri}
+                              alt={b.badge_key}
+                              badgeKey={b.badge_key}
+                              size="sm"
+                              alwaysCircle
+                            />
                             <div className="min-w-0">
                               <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400">
                                 {b.badge_key}
@@ -717,7 +647,7 @@ export default function AdminBadgesPage() {
                               <button
                                 type="button"
                                 disabled={deletingKey === b.badge_key}
-                                onClick={() => handleDeleteBadge(b.badge_key)}
+                                onClick={() => setConfirmDeleteKey(b.badge_key)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-600 text-red-300 hover:text-white text-xs font-semibold cursor-pointer"
                               >
                                 {deletingKey === b.badge_key ? (
@@ -739,6 +669,28 @@ export default function AdminBadgesPage() {
           </>
         )}
       </main>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteKey)}
+        title={lang === "tr" ? "Rozeti Sil" : "Delete Badge"}
+        description={
+          confirmDeleteKey
+            ? lang === "tr"
+              ? `"${confirmDeleteKey}" rozetini katalogdan kalıcı olarak silmek istediğinize emin misiniz?`
+              : `Are you sure you want to permanently delete the "${confirmDeleteKey}" badge from the catalog?`
+            : ""
+        }
+        confirmLabel={lang === "tr" ? "Evet, Sil" : "Yes, Delete"}
+        cancelLabel={lang === "tr" ? "İptal" : "Cancel"}
+        loading={Boolean(confirmDeleteKey && deletingKey === confirmDeleteKey)}
+        isDark={isDark}
+        onCancel={() => setConfirmDeleteKey(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteKey) return;
+          await handleDeleteBadge(confirmDeleteKey);
+          setConfirmDeleteKey(null);
+        }}
+      />
     </div>
   );
 }

@@ -14,15 +14,9 @@ import {
   ShieldCheck,
   AlertCircle,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
 import { useAppSettings } from "../../context/AppSettingsContext";
+import { useAuth } from "../../context/AuthContext";
 import badgesCatalog from "../../badges.json";
-
-interface UserProfile {
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
 
 interface RewardItem {
   id: string;
@@ -37,11 +31,14 @@ export default function SponsorPage() {
 }
 
 function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
-  const { lang, theme, customBadges } = useAppSettings();
+  const { lang, theme } = useAppSettings();
+  const { userProfile, authChecked } = useAuth();
   const isDark = theme === "dark";
 
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [loadingAuth, setLoadingAuth] = useState(true);
+  const loadingAuth = !authChecked;
+  const [catalogBadgeKeys, setCatalogBadgeKeys] = useState<string[]>(() =>
+    Object.keys(badgesCatalog)
+  );
 
   // 1. Kampanya Oluşturma
   const [sponsorRewards, setSponsorRewards] = useState<RewardItem[]>([]);
@@ -68,18 +65,6 @@ function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
     required_badges: number;
   }>(null);
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/auth/me")
-      .then((res) => res.json())
-      .then((data) => {
-        if (active && data.success && data.user?.wallet_address === walletAddress) setUserProfile(data.user);
-      })
-      .catch(() => { if (active) setUserProfile(null); })
-      .finally(() => { if (active) setLoadingAuth(false); });
-    return () => { active = false; };
-  }, [walletAddress]);
-
   const canAccess = canManageSponsorship(userProfile, walletAddress);
 
   useEffect(() => {
@@ -95,9 +80,22 @@ function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
       .catch(() => {});
   }, [canAccess]);
 
-  const allBadgeKeys = Array.from(
-    new Set([...Object.keys(badgesCatalog), ...customBadges.map((b) => b.key)])
-  );
+  useEffect(() => {
+    let active = true;
+    fetch("/api/badges/catalog")
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && data.success && Array.isArray(data.badges) && data.badges.length > 0) {
+          setCatalogBadgeKeys(
+            Array.from(new Set(data.badges.map((b: { badge_key: string }) => b.badge_key)))
+          );
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const allBadgeKeys = catalogBadgeKeys;
 
   const handleCreateReward = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,8 +201,6 @@ function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="w-full px-4 sm:px-6 lg:px-10 py-8">
         <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-purple-400 hover:underline mb-6">
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -248,10 +244,11 @@ function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
 
                 <form onSubmit={handleCreateReward} className="space-y-4">
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="reward-title" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Kampanya / Ödül Başlığı" : "Campaign / Reward Title"}
                     </label>
                     <input
+                      id="reward-title"
                       type="text"
                       required
                       value={title}
@@ -262,10 +259,11 @@ function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
                   </div>
 
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="reward-description" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Açıklama (Opsiyonel)" : "Description (Optional)"}
                     </label>
                     <textarea
+                      id="reward-description"
                       rows={2}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
@@ -275,10 +273,11 @@ function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                      <label htmlFor="reward-required-badges" className={`block text-xs mb-1 ${mutedText}`}>
                         {lang === "tr" ? "Gerekli Rozet Sayısı" : "Required Badges"}
                       </label>
                       <input
+                        id="reward-required-badges"
                         type="number"
                         min={1}
                         required
@@ -288,10 +287,11 @@ function SponsorContent({ walletAddress }: { walletAddress: string | null }) {
                       />
                     </div>
                     <div>
-                      <label className={`block text-xs mb-1 ${mutedText}`}>
+                      <label htmlFor="reward-badge-key" className={`block text-xs mb-1 ${mutedText}`}>
                         {lang === "tr" ? "Özel Rozet Şartı" : "Specific Badge Req"}
                       </label>
                       <select
+                        id="reward-badge-key"
                         value={requiredBadgeKey}
                         onChange={(e) => setRequiredBadgeKey(e.target.value)}
                         className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${inputStyle}`}

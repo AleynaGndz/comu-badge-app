@@ -1,18 +1,14 @@
 "use client";
 
-import { useState, use } from "react";
+import { use } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   Heart,
-  ShieldCheck,
-  Edit3,
-  CheckCircle2,
   Megaphone,
   Building2,
   AtSign,
 } from "lucide-react";
-import Navbar from "../../../components/Navbar";
 import { useAppSettings } from "../../../context/AppSettingsContext";
 import { useUniversities } from "../../../hooks/useUniversities";
 import { useClubSocial } from "../../../hooks/useClubSocial";
@@ -21,7 +17,7 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
   const { id } = use(params);
   const { lang, theme } = useAppSettings();
   const { universities, loading } = useUniversities();
-  const { followedClubIds, toggleFollowClub, clubOverrides, saveClubOverride } = useClubSocial();
+  const { followedClubIds, toggleFollowClub, clubOverrides } = useClubSocial();
 
   // Kulübü ve bağlı olduğu üniversiteyi bul
   let foundClub = null;
@@ -35,41 +31,21 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
     }
   }
 
-  // Test amaçlı kulüp admini modu (ileride backend club.admin_wallet ile eşleşecek)
-  const [isClubAdmin, setIsClubAdmin] = useState(false);
-  const [editing, setEditing] = useState(false);
-
   const override = clubOverrides[id] || {};
-  const [descTr, setDescTr] = useState("");
-  const [descEn, setDescEn] = useState("");
-  const [announcement, setAnnouncement] = useState("");
-  const [instagram, setInstagram] = useState("");
-  const [savedNotice, setSavedNotice] = useState(false);
+  const descTr = override.descTr ?? foundClub?.descTr ?? "";
+  const descEn = override.descEn ?? foundClub?.descEn ?? "";
+  const announcement = override.announcement ?? "";
+  const instagram = override.instagram ?? "";
 
-  const detailsSnapshot = JSON.stringify([id, foundClub?.descTr, foundClub?.descEn, override]);
-  const [previousDetails, setPreviousDetails] = useState<string | null>(null);
-  if (foundClub && previousDetails !== detailsSnapshot) {
-    setPreviousDetails(detailsSnapshot);
-    setDescTr(override.descTr ?? foundClub.descTr);
-    setDescEn(override.descEn ?? foundClub.descEn);
-    setAnnouncement(override.announcement ?? "");
-    setInstagram(override.instagram ?? "");
-  }
-
-  const pageBg = theme === "dark" ? "bg-slate-950 text-white" : "bg-slate-50 text-slate-900";
+  const pageBg = theme === "dark" ? "bg-transparent text-white" : "bg-transparent text-slate-900";
   const cardBg =
     theme === "dark"
-      ? "bg-slate-900/80 border-slate-800"
+      ? "bg-slate-900/85 border-slate-800 backdrop-blur-md"
       : "bg-white border-slate-200 shadow-sm";
-  const inputBg =
-    theme === "dark"
-      ? "bg-slate-950 border-slate-700 text-white focus:border-purple-500"
-      : "bg-slate-50 border-slate-300 text-slate-900 focus:border-purple-500";
 
   if (!foundClub || !foundUni) {
     return (
       <div className={`min-h-screen ${pageBg}`}>
-        <Navbar />
         <main className="max-w-3xl mx-auto px-4 py-16 text-center">
           <h1 className="text-2xl font-bold">
             {loading
@@ -96,20 +72,10 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
 
   const isFollowed = followedClubIds.includes(foundClub.id);
 
-  const handleSaveAdminChanges = (e: React.FormEvent) => {
-    e.preventDefault();
-    saveClubOverride(foundClub!.id, { descTr, descEn, announcement, instagram });
-    setEditing(false);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
-  };
-
   return (
     <div className={`min-h-screen ${pageBg}`}>
-      <Navbar />
-
       <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        {/* Üst Geri Dönüş ve Admin Test Anahtarı */}
+        {/* Üst Geri Dönüş */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <Link
             href="/clubs"
@@ -118,32 +84,6 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
             <ArrowLeft className="w-4 h-4" />
             <span>{lang === "tr" ? "Kulüplere Dön" : "Back to Clubs"}</span>
           </Link>
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsClubAdmin((prev) => !prev);
-              setEditing(false);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-              isClubAdmin
-                ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                : theme === "dark"
-                ? "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200"
-                : "bg-white border-slate-300 text-slate-600"
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>
-              {isClubAdmin
-                ? lang === "tr"
-                  ? "Kulüp Admini Modu: Açık"
-                  : "Club Admin Mode: On"
-                : lang === "tr"
-                ? "Kulüp Admini Görünümü"
-                : "Club Admin View"}
-            </span>
-          </button>
         </div>
 
         {/* Kulüp Kapak Kartı */}
@@ -178,11 +118,11 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
               )}
             </div>
 
-            {/* Sağ Aksiyon Butonları: Takip Et ve (Sadece Adminse) Düzenle */}
+            {/* Sağ Aksiyon Butonu: Takip Et */}
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => toggleFollowClub(foundClub!.id)}
+                onClick={() => toggleFollowClub(foundClub.id)}
                 className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition cursor-pointer ${
                   isFollowed
                     ? "bg-rose-500/15 border-rose-500/40 text-rose-400 hover:bg-rose-500/25"
@@ -200,29 +140,11 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
                     : "Follow Club"}
                 </span>
               </button>
-
-              {isClubAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setEditing((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition cursor-pointer"
-                >
-                  <Edit3 className="w-4 h-4" />
-                  <span>{lang === "tr" ? "Sayfayı Düzenle" : "Edit Page"}</span>
-                </button>
-              )}
             </div>
           </div>
 
-          {savedNotice && (
-            <div className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-400">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{lang === "tr" ? "Kulüp sayfası güncellendi!" : "Club page updated!"}</span>
-            </div>
-          )}
-
           {/* Kulüp Duyurusu Varsa Göster */}
-          {announcement && !editing && (
+          {announcement && (
             <div className="mt-6 p-4 rounded-xl border border-purple-500/30 bg-purple-500/10 flex items-start gap-3">
               <Megaphone className="w-5 h-5 text-purple-400 shrink-0 mt-0.5" />
               <div>
@@ -232,93 +154,6 @@ export default function ClubDetailPage({ params }: { params: Promise<{ id: strin
                 <p className="text-sm mt-1">{announcement}</p>
               </div>
             </div>
-          )}
-
-          {/* Sadece Kulüp Adminine Açık Düzenleme Formu */}
-          {isClubAdmin && editing && (
-            <form
-              onSubmit={handleSaveAdminChanges}
-              className="mt-6 pt-6 border-t border-slate-700/40 space-y-4"
-            >
-              <h2 className="text-base font-bold text-amber-300 flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4" />
-                <span>
-                  {lang === "tr"
-                    ? "Kulüp Admini Düzenleme Paneli"
-                    : "Club Admin Edit Panel"}
-                </span>
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">
-                    {lang === "tr" ? "Kulüp Açıklaması (TR)" : "Club Description (TR)"}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={descTr}
-                    onChange={(e) => setDescTr(e.target.value)}
-                    className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none ${inputBg}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">
-                    {lang === "tr" ? "Kulüp Açıklaması (EN)" : "Club Description (EN)"}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={descEn}
-                    onChange={(e) => setDescEn(e.target.value)}
-                    className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none ${inputBg}`}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">
-                    {lang === "tr" ? "Sabit Duyuru" : "Pinned Announcement"}
-                  </label>
-                  <input
-                    type="text"
-                    value={announcement}
-                    onChange={(e) => setAnnouncement(e.target.value)}
-                    placeholder={
-                      lang === "tr"
-                        ? "Örn: Bu Cuma 15:00'te Web3 atölyemiz var!"
-                        : "e.g. Web3 workshop this Friday at 15:00!"
-                    }
-                    className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none ${inputBg}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">Instagram</label>
-                  <input
-                    type="text"
-                    value={instagram}
-                    onChange={(e) => setInstagram(e.target.value)}
-                    placeholder="@kuluphesabi"
-                    className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none ${inputBg}`}
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition cursor-pointer"
-                >
-                  {lang === "tr" ? "Değişiklikleri Kaydet" : "Save Changes"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-700 text-sm font-semibold hover:bg-slate-800/50 transition cursor-pointer"
-                >
-                  {lang === "tr" ? "İptal" : "Cancel"}
-                </button>
-              </div>
-            </form>
           )}
         </div>
       </main>

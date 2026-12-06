@@ -1,29 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Building2, MapPin, Users, ArrowRight } from "lucide-react";
-import Navbar from "../../components/Navbar";
 import { useAppSettings } from "../../context/AppSettingsContext";
-import { UNIVERSITIES_DATA } from "../../lib/universities";
+import { useUniversities } from "../../hooks/useUniversities";
 
 export default function UniversitiesPage() {
   const { lang, theme } = useAppSettings();
+  const { universities } = useUniversities();
   const isDark = theme === "dark";
-  const [userProfile, setUserProfile] = useState<{
-    wallet_address: string;
-    name?: string | null;
-    role?: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    fetch("/api/auth/me")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.user) setUserProfile(data.user);
-      })
-      .catch(() => {});
-  }, []);
 
   const cardSurface = isDark
     ? "bg-slate-900/85 border-slate-800 hover:border-purple-500/50 text-white backdrop-blur-md"
@@ -33,8 +18,6 @@ export default function UniversitiesPage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="w-full px-4 sm:px-6 lg:px-10 py-8">
         <div className="mb-8">
           <div className="flex items-center gap-2.5 text-purple-400 mb-2">
@@ -52,7 +35,7 @@ export default function UniversitiesPage() {
 
         {/* Ödüller kısmındaki gibi kart ızgarası (Tam genişlikte 4 sütun) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {UNIVERSITIES_DATA.map((uni) => (
+          {universities.map((uni) => (
             <Link
               key={uni.id}
               href={`/universities/${uni.id}`}

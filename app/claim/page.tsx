@@ -4,13 +4,15 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import Image from "next/image";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL, Transaction } from "@solana/web3.js";
 import { Html5Qrcode } from "html5-qrcode";
 import { startScannerSession } from "@/lib/qr-scanner";
 import badgesCatalog from "../../badges.json";
+import BadgeImage from "../../components/BadgeImage";
 import { useAppSettings } from "../../context/AppSettingsContext";
+import { useAuth } from "../../context/AuthContext";
+import { useNow } from "../../hooks/useNow";
 import {
   Award,
   CheckCircle2,
@@ -61,11 +63,15 @@ interface SolPayoutRecord {
 function ClaimContent() {
   const searchParams = useSearchParams();
   const eventId = searchParams.get("event") || "";
-  const paramEventName = searchParams.get("name") || "UniBadge Topluluk Etkinliği";
+  const { lang, theme } = useAppSettings();
+  const isDark = theme === "dark";
+  const paramEventName =
+    searchParams.get("name") ||
+    (lang === "tr" ? "UniBadge Topluluk Etkinliği" : "UniBadge Community Event");
   const urlToken = searchParams.get("token") || "";
 
-  const { customBadges } = useAppSettings();
   const { publicKey, signTransaction } = useWallet();
+  const { userProfile, authChecked, authLoading, authError, signIn, refreshSession } = useAuth();
   const walletAddress = publicKey ? publicKey.toBase58() : "";
 
   const [solBalance, setSolBalance] = useState<number | null>(null);
@@ -75,9 +81,14 @@ function ClaimContent() {
 
   const [eventDetail, setEventDetail] = useState<EventDetail | null>(null);
   const [catalogMap, setCatalogMap] = useState<Record<string, string>>(badgesCatalog);
-  const [nowTs, setNowTs] = useState<number>(() => Date.now());
+  const nowTs = useNow(15_000);
 
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() => walletAddress && eventId ? null : false);
+  const isAuthenticated: boolean | null =
+    !walletAddress || !eventId
+      ? false
+      : !authChecked
+      ? null
+      : Boolean(userProfile && userProfile.wallet_address === walletAddress);
 
   const [deposit, setDeposit] = useState<DepositRecord | null>(null);
   const [payouts, setPayouts] = useState<SolPayoutRecord[]>([]);
@@ -92,7 +103,6 @@ function ClaimContent() {
   const [claiming, setClaiming] = useState(false);
   const [processingChain, setProcessingChain] = useState(false);
   const [claimed, setClaimed] = useState(false);
-  const [badgeImgError, setBadgeImgError] = useState(false);
   const [txSignature, setTxSignature] = useState<string | null>(null);
   const [assetId, setAssetId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -114,20 +124,16 @@ function ClaimContent() {
   }, []);
 
   useEffect(() => {
-    const interval = setInterval(() => setNowTs(Date.now()), 15000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
     fetch("/api/badges/catalog")
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.badges)) {
           setCatalogMap((prev) => {
             const next = { ...prev };
-            data.badges.forEach((b: { badge_key: string; metadata_uri?: string }) => {
-              if (b.badge_key && b.metadata_uri && !next[b.badge_key]) {
-                next[b.badge_key] = b.metadata_uri;
+            data.badges.forEach((b: { badge_key: string; metadata_uri?: string; image_url?: string }) => {
+              const uri = b.metadata_uri || b.image_url;
+              if (b.badge_key && uri) {
+                next[b.badge_key] = uri;
               }
             });
             return next;
@@ -239,32 +245,18 @@ function ClaimContent() {
   }, [eventId, walletAddress, refreshBalance]);
 
   useEffect(() => {
-    const requestId = ++paymentRequestRef.current;
-    if (!walletAddress || !eventId) return;
-
-    fetch("/api/auth/me")
-      .then((res) => res.json())
-      .then((data) => {
-        if (!isMountedRef.current || paymentRequestRef.current !== requestId) return;
-        if (data.success && data.user?.wallet_address === walletAddress) {
-          setIsAuthenticated(true);
-          fetchRsvpStatus();
-        } else {
-          setIsAuthenticated(false);
-        }
-      })
-      .catch(() => {
-        if (isMountedRef.current && paymentRequestRef.current === requestId) setIsAuthenticated(false);
-      });
-  }, [walletAddress, eventId, urlToken, fetchRsvpStatus]);
+    paymentRequestRef.current++;
+    if (!walletAddress || !eventId || isAuthenticated !== true) return;
+    void fetchRsvpStatus();
+  }, [walletAddress, eventId, isAuthenticated, fetchRsvpStatus]);
 
   const eventStartMs = eventDetail?.event_date ? new Date(eventDetail.event_date).getTime() : null;
   const windowOpenMs = eventStartMs !== null ? eventStartMs - 15 * 60 * 1000 : null;
   const windowCloseMs = eventStartMs !== null ? eventStartMs + 2 * 60 * 60 * 1000 : null;
 
-  const isBeforeWindow = windowOpenMs !== null && nowTs < windowOpenMs;
-  const isAfterWindow = windowCloseMs !== null && nowTs > windowCloseMs;
-  const isAttendanceOpen = !isBeforeWindow && !isAfterWindow;
+  const isBeforeWindow = nowTs !== null && windowOpenMs !== null && nowTs < windowOpenMs;
+  const isAfterWindow = nowTs !== null && windowCloseMs !== null && nowTs > windowCloseMs;
+  const isAttendanceOpen = nowTs !== null && !isBeforeWindow && !isAfterWindow;
 
   const requiredSol = eventDetail?.deposit_lamports
     ? eventDetail.deposit_lamports / LAMPORTS_PER_SOL
@@ -277,15 +269,16 @@ function ClaimContent() {
   const bonusPayout = payouts.find((p) => p.kind === "bonus");
 
   // Etkinliğin rozet görselini çözümle
-  // Etkinliğin rozet görselini çözümle
   const eventBadgeKey = eventDetail?.badge_key || "";
-  const customBadgeMatch = customBadges.find((b) => b.key === eventBadgeKey);
-  const rawBadgeUri = customBadgeMatch?.imageUrl || (eventBadgeKey ? catalogMap[eventBadgeKey] : "");
-  const resolvedBadgeImgSrc = rawBadgeUri
-    ? rawBadgeUri.startsWith("data:")
-      ? rawBadgeUri
-      : `/api/badge-image?uri=${encodeURIComponent(rawBadgeUri)}`
-    : null;
+  const rawBadgeUri = eventBadgeKey ? catalogMap[eventBadgeKey] || "" : "";
+
+  const handleClaimLogin = async () => {
+    const loggedIn = await signIn();
+    if (loggedIn && isMountedRef.current) {
+      setErrorMsg(null);
+      void fetchRsvpStatus();
+    }
+  };
 
   const handleRegisterStake = async () => {
     if (!walletAddress || !eventId) return;
@@ -425,8 +418,12 @@ function ClaimContent() {
         setClaiming(false);
 
         if (response.status === 401) {
-          setIsAuthenticated(false);
-          throw new Error("Rozet almadan önce ana sayfadan cüzdanınızı imzalayarak oturum açmalısınız.");
+          void refreshSession();
+          throw new Error(
+            lang === "tr"
+              ? "Rozet almadan önce cüzdanınızı imzalayarak oturum açmalısınız."
+              : "Please sign with your wallet to authenticate before claiming a badge."
+          );
         }
 
         if (response.status === 409) {
@@ -442,7 +439,7 @@ function ClaimContent() {
         setErrorMsg(message);
       }
     },
-    [walletAddress, eventId, fetchRsvpStatus, refreshBalance]
+    [walletAddress, eventId, fetchRsvpStatus, refreshBalance, refreshSession, lang]
   );
 
   useEffect(() => {
@@ -534,32 +531,36 @@ function ClaimContent() {
   }, [showScanner, eventId, submitClaim]);
 
   const displayTitle = eventDetail?.title || paramEventName;
+  const cardSurface = isDark
+    ? "bg-slate-900/90 border-slate-800 text-white backdrop-blur-md"
+    : "bg-white/95 border-slate-200 text-slate-900 shadow-lg";
+  const subSurface = isDark
+    ? "bg-slate-950/70 border-slate-800 text-slate-300"
+    : "bg-slate-50 border-slate-200 text-slate-700";
+  const mutedText = isDark ? "text-slate-400" : "text-slate-600";
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center shadow-xl">
+    <main className={`max-w-md w-full border rounded-2xl p-8 text-center shadow-xl ${cardSurface}`}>
         <div className="text-left mb-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-purple-400 transition"
+            className={`inline-flex items-center gap-1.5 text-xs hover:text-purple-400 transition ${mutedText}`}
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Ana Sayfa</span>
+            <span>{lang === "tr" ? "Ana Sayfa" : "Home"}</span>
           </Link>
         </div>
 
         {/* Üst Rozet Alanı: QR okutulana kadar standart ikon, QR okutulduktan sonra ilgili etkinliğin gerçek rozeti */}
-        {claimed && resolvedBadgeImgSrc && !badgeImgError ? (
-          <div className="w-28 h-28 mx-auto mb-4 rounded-full bg-slate-950 border-2 border-emerald-400/70 p-2 flex items-center justify-center shadow-lg shadow-emerald-500/20 overflow-hidden transition-all duration-500">
-            <Image unoptimized width={112} height={112}
-              src={resolvedBadgeImgSrc}
-              alt={displayTitle}
-              onError={() => setBadgeImgError(true)}
-              className={`w-full h-full object-contain mix-blend-lighten ${
-                eventBadgeKey.toLowerCase().includes("dev3pack") ? "scale-125" : "scale-100"
-              }`}
-            />
-          </div>
+        {claimed && rawBadgeUri ? (
+          <BadgeImage
+            uri={rawBadgeUri}
+            alt={displayTitle}
+            badgeKey={eventBadgeKey}
+            size="lg"
+            alwaysCircle
+            className="mx-auto mb-4 border-2 border-emerald-400/70 shadow-lg shadow-emerald-500/20"
+          />
         ) : (
           <div className="w-16 h-16 bg-purple-500/20 text-purple-400 rounded-full flex items-center justify-center mx-auto mb-4 transition-all">
             <Award className="w-8 h-8" />
@@ -567,84 +568,122 @@ function ClaimContent() {
         )}
 
         <span className="text-xs uppercase tracking-wider text-purple-400 font-semibold">
-          Etkinlik Katılımı & Rozet (cNFT)
+          {lang === "tr" ? "Etkinlik Katılımı & Rozet (cNFT)" : "Event Check-in & Badge (cNFT)"}
         </span>
         <h1 className="text-2xl font-bold mt-1 mb-2">{displayTitle}</h1>
 
         {eventDetail?.event_date && (
-          <p className="text-xs text-purple-300/90 mb-3">
-            Etkinlik Zamanı:{" "}
-            {new Date(eventDetail.event_date).toLocaleString("tr-TR", {
+          <p className="text-xs text-purple-400 mb-3">
+            {lang === "tr" ? "Etkinlik Zamanı: " : "Event Time: "}
+            {new Date(eventDetail.event_date).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
               dateStyle: "long",
               timeStyle: "short",
             })}
           </p>
         )}
 
-        <p className="text-slate-400 text-sm mb-6">
+        <p className={`text-sm mb-6 ${mutedText}`}>
           {needsDeposit
-            ? `Etkinliğe ${requiredSol} SOL depozito ile kaydol. QR katılımı doğrulandığında tam iaden başlatılır ve rozetin hazırlanır.`
-            : "Bu etkinlik depozitosuzdur. Katılımını QR ile doğrulayıp rozetini alabilirsin."}
+            ? lang === "tr"
+              ? `Etkinliğe ${requiredSol} SOL depozito ile kaydol. QR katılımı doğrulandığında tam iaden başlatılır ve rozetin hazırlanır.`
+              : `Register with a ${requiredSol} SOL deposit. When QR attendance is verified, your full refund starts and your cNFT badge is minted.`
+            : lang === "tr"
+            ? "Bu etkinlik depozitosuzdur. Katılımını QR ile doğrulayıp rozetini alabilirsin."
+            : "This event requires no deposit. Verify attendance via QR to claim your badge."}
         </p>
 
         {/* Stake-to-Attend Bilgi Kutusu */}
         {needsDeposit && (
-          <div className="mb-6 p-4 bg-slate-950/70 border border-slate-800 rounded-xl text-left space-y-2 text-xs text-slate-300">
+          <div className={`mb-6 p-4 border rounded-xl text-left space-y-2 text-xs ${subSurface}`}>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-purple-300 font-semibold">
+              <div className="flex items-center gap-2 text-purple-400 font-semibold">
                 <Coins className="w-4 h-4 shrink-0" />
-                <span>{requiredSol} SOL Katılım Depozitosu</span>
+                <span>
+                  {lang === "tr"
+                    ? `${requiredSol} SOL Katılım Depozitosu`
+                    : `${requiredSol} SOL Attendance Deposit`}
+                </span>
               </div>
               {publicKey && (
                 <span
                   className={`text-[11px] font-mono px-2 py-0.5 rounded ${
                     hasEnoughSol || isDepositConfirmed
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-red-500/15 text-red-300"
+                      ? "bg-emerald-500/15 text-emerald-500"
+                      : "bg-red-500/15 text-red-400"
                   }`}
                 >
                   {balanceLoading
-                    ? "Bakiye ölçülüyor..."
+                    ? lang === "tr"
+                      ? "Bakiye ölçülüyor..."
+                      : "Checking balance..."
                     : solBalance === null
-                    ? "Bakiye alınamadı"
-                    : `Bakiye: ${solBalance.toFixed(4)} SOL`}
+                    ? lang === "tr"
+                      ? "Bakiye alınamadı"
+                      : "Balance unavailable"
+                    : `${lang === "tr" ? "Bakiye" : "Balance"}: ${solBalance.toFixed(4)} SOL`}
                 </span>
               )}
             </div>
-            <p className="text-slate-400">
-              Etkinliğe katılıp QR okuttuğunda <strong>{requiredSol} SOL</strong> cüzdanına iade edilir ve cNFT rozetini kazanırsın.
+            <p className={mutedText}>
+              {lang === "tr" ? (
+                <>
+                  Etkinliğe katılıp QR okuttuğunda <strong>{requiredSol} SOL</strong> cüzdanına iade edilir ve cNFT rozetini kazanırsın.
+                </>
+              ) : (
+                <>
+                  Attend and scan the QR to receive your <strong>{requiredSol} SOL</strong> refund and mint your cNFT badge.
+                </>
+              )}
             </p>
-            <div className="flex items-start gap-2 text-emerald-300/90 pt-1">
+            <div className="flex items-start gap-2 text-emerald-500 pt-1">
               <Users className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                Kayıt olup gelmeyenlerin depozitoları, etkinliğe katılanlar arasında <strong>eşit olarak paylaştırılır</strong>.
+                {lang === "tr" ? (
+                  <>
+                    Kayıt olup gelmeyenlerin depozitoları, etkinliğe katılanlar arasında <strong>eşit olarak paylaştırılır</strong>.
+                  </>
+                ) : (
+                  <>
+                    Deposits from no-shows are <strong>split equally</strong> among verified attendees.
+                  </>
+                )}
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 pt-1">
-              Gönderim, iade ve dağıtım ağ ücretlerini proje cüzdanı karşılar; öğrenciden yalnızca depozito çıkar.
+            <p className={`text-[11px] pt-1 ${mutedText}`}>
+              {lang === "tr"
+                ? "Gönderim, iade ve dağıtım ağ ücretlerini proje cüzdanı karşılar; öğrenciden yalnızca depozito çıkar."
+                : "Network fees for deposits, refunds, and payouts are sponsored by the platform."}
             </p>
           </div>
         )}
 
         {/* Kazanılan Ek No-Show Payı Kartı (Varsa) */}
         {bonusPayout && (
-          <div className="mb-5 p-4 bg-amber-950/40 border border-amber-500/40 rounded-xl text-left space-y-1.5 text-xs">
-            <div className="flex items-center justify-between text-amber-300 font-semibold">
-              <span>🎉 Gelmeyenlerin Havuzundan Ek Kazanç</span>
+          <div className="mb-5 p-4 bg-amber-500/15 border border-amber-500/40 rounded-xl text-left space-y-1.5 text-xs">
+            <div className="flex items-center justify-between text-amber-400 font-semibold">
+              <span>{lang === "tr" ? "🎉 Gelmeyenlerin Havuzundan Ek Kazanç" : "🎉 No-Show Pool Bonus"}</span>
               <span className="font-mono">+{(bonusPayout.lamports / LAMPORTS_PER_SOL).toFixed(4)} SOL</span>
             </div>
-            <p className="text-amber-200/80">
-              Durum:{" "}
-              <strong>{bonusPayout.state === "confirmed" ? "Cüzdanına Aktarıldı" : "Blokzincir Onayı Bekliyor"}</strong>
+            <p className="opacity-85">
+              {lang === "tr" ? "Durum: " : "Status: "}
+              <strong>
+                {bonusPayout.state === "confirmed"
+                  ? lang === "tr"
+                    ? "Cüzdanına Aktarıldı"
+                    : "Sent to Your Wallet"
+                  : lang === "tr"
+                  ? "Blokzincir Onayı Bekliyor"
+                  : "Awaiting On-Chain Confirmation"}
+              </strong>
             </p>
             {bonusPayout.tx_signature && (
               <a
                 href={`https://explorer.solana.com/tx/${bonusPayout.tx_signature}?cluster=devnet`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-amber-300 underline hover:text-amber-200"
+                className="inline-flex items-center gap-1 text-amber-400 underline hover:opacity-80"
               >
-                <span>Ek Kazanç İşlemini Explorer&apos;da Gör</span>
+                <span>{lang === "tr" ? "Ek Kazanç İşlemini Explorer'da Gör" : "View Bonus Tx on Explorer"}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
@@ -653,53 +692,90 @@ function ClaimContent() {
 
         {!publicKey ? (
           <div className="flex flex-col items-center gap-3">
-            <p className="text-xs text-slate-400">Devam etmek için Solana cüzdanını bağla:</p>
+            <p className={`text-xs ${mutedText}`}>
+              {lang === "tr"
+                ? "Devam etmek için Solana cüzdanını bağla:"
+                : "Connect your Solana wallet to continue:"}
+            </p>
             <WalletMultiButton />
           </div>
+        ) : isAuthenticated === null ? (
+          <div className={`py-6 flex flex-col items-center gap-2 text-xs ${mutedText}`}>
+            <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+            <span>{lang === "tr" ? "Oturum kontrol ediliyor..." : "Checking session..."}</span>
+          </div>
         ) : isAuthenticated === false ? (
-          <div className="p-4 bg-amber-950/50 border border-amber-500/40 rounded-xl space-y-3 text-xs text-amber-200">
+          <div className="p-4 bg-amber-500/15 border border-amber-500/40 rounded-xl space-y-3 text-xs">
             <p>
-              Depozito yatırmak ve rozet alabilmek için önce ana sayfada cüzdanını imzalayarak Web3 oturumu açmalısın.
+              {lang === "tr"
+                ? "Depozito yatırmak ve rozet alabilmek için cüzdanını imzalayarak Web3 oturumunu doğrula."
+                : "Sign with your wallet to verify your Web3 session before staking or claiming."}
             </p>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center w-full bg-purple-600 hover:bg-purple-500 text-white font-semibold py-2.5 rounded-lg transition"
+            <button
+              type="button"
+              onClick={handleClaimLogin}
+              disabled={authLoading}
+              className="inline-flex items-center justify-center gap-2 w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition cursor-pointer"
             >
-              Ana Sayfaya Git ve Oturum Aç
-            </Link>
+              {authLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{lang === "tr" ? "İmza Bekleniyor..." : "Awaiting Signature..."}</span>
+                </>
+              ) : (
+                <span>{lang === "tr" ? "Cüzdanı İmzala ve Devam Et" : "Sign Wallet & Continue"}</span>
+              )}
+            </button>
+            {authError && <p className="text-red-400 text-xs">{authError}</p>}
           </div>
         ) : claimed ? (
           <div className="space-y-4">
-            <div className="p-5 bg-green-950/60 border border-green-500/40 rounded-xl space-y-2.5">
-              <CheckCircle2 className="w-10 h-10 text-green-400 mx-auto" />
-              <h2 className="font-bold text-green-400 text-base">Katılım Onaylandı & cNFT Rozet Kazanıldı!</h2>
-              <p className="text-xs text-slate-300">
+            <div className="p-5 bg-emerald-500/15 border border-emerald-500/40 rounded-xl space-y-2.5">
+              <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
+              <h2 className="font-bold text-emerald-400 text-base">
+                {lang === "tr"
+                  ? "Katılım Onaylandı & cNFT Rozet Kazanıldı!"
+                  : "Attendance Verified & cNFT Badge Claimed!"}
+              </h2>
+              <p className={`text-xs ${mutedText}`}>
                 {needsDeposit
-                  ? `cNFT rozetin Solana Devnet üzerinde basıldı ve ${requiredSol} SOL depozito iade sürecin başlatıldı.`
-                  : "cNFT rozetin Solana Devnet üzerinde basıldı."}
+                  ? lang === "tr"
+                    ? `cNFT rozetin Solana Devnet üzerinde basıldı ve ${requiredSol} SOL depozito iade sürecin başlatıldı.`
+                    : `Your cNFT badge has been minted on Solana Devnet and your ${requiredSol} SOL refund has started.`
+                  : lang === "tr"
+                  ? "cNFT rozetin Solana Devnet üzerinde basıldı."
+                  : "Your cNFT badge has been minted on Solana Devnet."}
               </p>
 
               {refundPayout && (
-                <div className="p-2.5 bg-slate-950/60 border border-emerald-500/30 rounded-lg text-xs text-emerald-300 space-y-1">
+                <div className={`p-2.5 border border-emerald-500/30 rounded-lg text-xs text-emerald-400 space-y-1 ${subSurface}`}>
                   <div>
-                    Depozito İadesi ({(refundPayout.lamports / LAMPORTS_PER_SOL).toFixed(2)} SOL):{" "}
-                    <strong>{refundPayout.state === "confirmed" ? "Cüzdanına İade Edildi" : "Onaylanıyor..."}</strong>
+                    {lang === "tr" ? "Depozito İadesi" : "Deposit Refund"} ({(refundPayout.lamports / LAMPORTS_PER_SOL).toFixed(2)} SOL):{" "}
+                    <strong>
+                      {refundPayout.state === "confirmed"
+                        ? lang === "tr"
+                          ? "Cüzdanına İade Edildi"
+                          : "Refunded to Wallet"
+                        : lang === "tr"
+                        ? "Onaylanıyor..."
+                        : "Confirming..."}
+                    </strong>
                   </div>
                   {refundPayout.tx_signature && (
                     <a
                       href={`https://explorer.solana.com/tx/${refundPayout.tx_signature}?cluster=devnet`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-emerald-300 underline hover:text-emerald-200"
+                      className="inline-flex items-center gap-1 text-emerald-400 underline hover:opacity-80"
                     >
-                      <span>İade İşlemini Explorer&apos;da Gör</span>
+                      <span>{lang === "tr" ? "İade İşlemini Explorer'da Gör" : "View Refund on Explorer"}</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
                 </div>
               )}
 
-              {assetId && <p className="text-[11px] font-mono text-green-300/80 break-all">Asset ID: {assetId}</p>}
+              {assetId && <p className="text-[11px] font-mono text-emerald-400/90 break-all">Asset ID: {assetId}</p>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -708,7 +784,7 @@ function ClaimContent() {
                 className="inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold py-3 px-4 rounded-xl transition"
               >
                 <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Rozetlerimi Gör</span>
+                <span>{lang === "tr" ? "Rozetlerimi Gör" : "View My Badges"}</span>
               </Link>
 
               {txSignature && (
@@ -718,7 +794,7 @@ function ClaimContent() {
                   rel="noreferrer"
                   className="inline-flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold py-3 px-4 rounded-xl transition"
                 >
-                  <span>cNFT İşlemini Doğrula</span>
+                  <span>{lang === "tr" ? "cNFT İşlemini Doğrula" : "Verify on Explorer"}</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 </a>
               )}
@@ -731,17 +807,21 @@ function ClaimContent() {
             </div>
 
             {processingChain && (
-              <div className="p-4 bg-purple-950/50 border border-purple-500/40 rounded-xl space-y-2 text-xs text-purple-200">
+              <div className="p-4 bg-purple-500/15 border border-purple-500/40 rounded-xl space-y-2 text-xs">
                 <Loader2 className="w-6 h-6 animate-spin text-purple-400 mx-auto" />
-                <p className="font-semibold">cNFT Blokzincirde Basılıyor...</p>
-                <p className="text-purple-300/80">
-                  Solana Devnet onayı bekleniyor (otomatik kontrol ediliyor, lütfen sayfayı kapatmayın).
+                <p className="font-semibold text-purple-400">
+                  {lang === "tr" ? "cNFT Blokzincirde Basılıyor..." : "Minting cNFT On-Chain..."}
+                </p>
+                <p className={mutedText}>
+                  {lang === "tr"
+                    ? "Solana Devnet onayı bekleniyor (otomatik kontrol ediliyor, lütfen sayfayı kapatmayın)."
+                    : "Awaiting Solana Devnet confirmation (checking automatically, please keep this page open)."}
                 </p>
               </div>
             )}
 
             {errorMsg && (
-              <div className="p-3 bg-red-950/50 border border-red-500/40 rounded-lg text-xs text-red-300 space-y-2">
+              <div className="p-3 bg-red-500/15 border border-red-500/40 rounded-lg text-xs text-red-400 space-y-2">
                 <div className="flex items-center justify-center gap-1.5">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{errorMsg}</span>
@@ -753,7 +833,7 @@ function ClaimContent() {
                     className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-500 text-white font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    <span>İşlemi Tekrar Dene</span>
+                    <span>{lang === "tr" ? "İşlemi Tekrar Dene" : "Retry Transaction"}</span>
                   </button>
                 )}
               </div>
@@ -762,25 +842,37 @@ function ClaimContent() {
             {!isDepositConfirmed ? (
               <div className="space-y-3">
                 {rsvpProcessing && (
-                  <div className="p-3 bg-blue-950/50 border border-blue-500/40 rounded-xl text-xs text-blue-200 flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-blue-400 shrink-0" />
-                    <span>0.5 SOL depozito ödemen Solana Devnet üzerinde kesinleşiyor...</span>
+                  <div className="p-3 bg-blue-500/15 border border-blue-500/40 rounded-xl text-xs text-blue-400 flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>
+                      {lang === "tr"
+                        ? `${requiredSol} SOL depozito ödemen Solana Devnet üzerinde kesinleşiyor...`
+                        : `Finalizing your ${requiredSol} SOL deposit on Solana Devnet...`}
+                    </span>
                   </div>
                 )}
 
                 {!balanceLoading && balanceError && (
-                  <div className="p-3 text-amber-200 text-sm">
+                  <div className="p-3 text-amber-400 text-sm">
                     {balanceError}
-                    <button type="button" onClick={refreshBalance} className="ml-2 underline">
-                      Bakiyeyi tekrar sorgula
+                    <button type="button" onClick={refreshBalance} className="ml-2 underline cursor-pointer">
+                      {lang === "tr" ? "Bakiyeyi tekrar sorgula" : "Retry balance"}
                     </button>
                   </div>
                 )}
                 {!balanceLoading && solBalance !== null && !hasEnoughSol && !rsvpProcessing && (
-                  <div className="p-3 bg-amber-950/50 border border-amber-500/40 rounded-xl text-xs text-amber-200 flex items-center justify-center gap-1.5">
-                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <div className="p-3 bg-amber-500/15 border border-amber-500/40 rounded-xl text-xs text-amber-400 flex items-center justify-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>
-                      Kayıt için cüzdanınızda en az <strong>{requiredSol} SOL</strong> bulunmalıdır. Ağ ücretini proje karşılar.
+                      {lang === "tr" ? (
+                        <>
+                          Kayıt için cüzdanınızda en az <strong>{requiredSol} SOL</strong> bulunmalıdır. Ağ ücretini proje karşılar.
+                        </>
+                      ) : (
+                        <>
+                          You need at least <strong>{requiredSol} SOL</strong> to register. Network fees are sponsored.
+                        </>
+                      )}
                     </span>
                   </div>
                 )}
@@ -795,29 +887,43 @@ function ClaimContent() {
                       <Loader2 className="w-5 h-5 animate-spin" />
                       <span>
                         {balanceLoading
-                          ? "Bakiye Kontrol Ediliyor..."
+                          ? lang === "tr"
+                            ? "Bakiye Kontrol Ediliyor..."
+                            : "Checking Balance..."
                           : rsvpProcessing
-                          ? "Blokzincir Onayı Bekleniyor..."
-                          : "Phantom Onayı Bekleniyor..."}
+                          ? lang === "tr"
+                            ? "Blokzincir Onayı Bekleniyor..."
+                            : "Awaiting On-Chain Confirmation..."
+                          : lang === "tr"
+                          ? "Cüzdan Onayı Bekleniyor..."
+                          : "Awaiting Wallet Approval..."}
                       </span>
                     </>
                   ) : (
                     <>
                       <Coins className="w-5 h-5" />
-                      <span>Katılacağım ({requiredSol} SOL Depozito Yatır)</span>
+                      <span>
+                        {lang === "tr"
+                          ? `Katılacağım (${requiredSol} SOL Depozito Yatır)`
+                          : `Register (${requiredSol} SOL Deposit)`}
+                      </span>
                     </>
                   )}
                 </button>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 space-y-1">
+                <div className="p-3 bg-emerald-500/15 border border-emerald-500/30 rounded-xl text-xs text-emerald-500 space-y-1">
                   <div className="flex items-center justify-center gap-2 font-medium">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span>
                       {needsDeposit
-                        ? `Etkinliğe kayıtlısın (${requiredSol} SOL depozito onaylandı)`
-                        : "Bu etkinlik için depozito gerekmiyor"}
+                        ? lang === "tr"
+                          ? `Etkinliğe kayıtlısın (${requiredSol} SOL depozito onaylandı)`
+                          : `You are registered (${requiredSol} SOL deposit confirmed)`
+                        : lang === "tr"
+                        ? "Bu etkinlik için depozito gerekmiyor"
+                        : "No deposit required for this event"}
                     </span>
                   </div>
                   {deposit?.payment_signature && (
@@ -825,51 +931,57 @@ function ClaimContent() {
                       href={`https://explorer.solana.com/tx/${deposit.payment_signature}?cluster=devnet`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] text-emerald-200/80 underline hover:text-white"
+                      className="inline-flex items-center gap-1 text-[11px] underline hover:opacity-80"
                     >
-                      <span>Depozito İşlemini Explorer&apos;da Gör</span>
+                      <span>{lang === "tr" ? "Depozito İşlemini Explorer'da Gör" : "View Deposit on Explorer"}</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
                 </div>
 
                 {isBeforeWindow && windowOpenMs !== null ? (
-                  <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 space-y-1.5">
+                  <div className={`p-4 border rounded-xl text-xs space-y-1.5 ${subSurface}`}>
                     <div className="flex items-center justify-center gap-1.5 text-amber-400 font-semibold">
                       <Clock className="w-4 h-4" />
-                      <span>Yoklama Henüz Başlamadı</span>
+                      <span>{lang === "tr" ? "Yoklama Henüz Başlamadı" : "Check-in Not Open Yet"}</span>
                     </div>
-                    <p className="text-slate-400">
-                      QR okutma ve rozet alma ekranı etkinlikten 15 dakika önce (
-                      <strong className="text-slate-200">
-                        {new Date(windowOpenMs).toLocaleString("tr-TR", {
+                    <p className={mutedText}>
+                      {lang === "tr" ? "QR okutma ve rozet alma ekranı etkinlikten 15 dakika önce (" : "QR check-in opens 15 minutes before the event ("}
+                      <strong>
+                        {new Date(windowOpenMs).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
                           dateStyle: "short",
                           timeStyle: "short",
                         })}
                       </strong>
-                      ) aktif olacaktır.
+                      {lang === "tr" ? ") aktif olacaktır." : ")."}
                     </p>
                   </div>
                 ) : isAfterWindow ? (
-                  <div className="p-4 bg-slate-950 border border-red-500/30 rounded-xl text-xs text-red-300 flex items-center justify-center gap-2">
+                  <div className="p-4 bg-red-500/15 border border-red-500/30 rounded-xl text-xs text-red-400 flex items-center justify-center gap-2">
                     <Clock className="w-4 h-4 shrink-0" />
-                    <span>Bu etkinliğin yoklama ve rozet alma süresi sona ermiştir.</span>
+                    <span>
+                      {lang === "tr"
+                        ? "Bu etkinliğin yoklama ve rozet alma süresi sona ermiştir."
+                        : "The check-in window for this event has closed."}
+                    </span>
                   </div>
                 ) : showScanner ? (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs text-slate-300">
-                      <span className="font-medium">Etkinlik QR Kodunu Okutun</span>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium">
+                        {lang === "tr" ? "Etkinlik QR Kodunu Okutun" : "Scan Event QR Code"}
+                      </span>
                       <button
                         onClick={() => setShowScanner(false)}
-                        className="inline-flex items-center gap-1 text-slate-400 hover:text-white cursor-pointer"
+                        className={`inline-flex items-center gap-1 hover:text-purple-400 cursor-pointer ${mutedText}`}
                       >
                         <X className="w-4 h-4" />
-                        <span>Kapat</span>
+                        <span>{lang === "tr" ? "Kapat" : "Close"}</span>
                       </button>
                     </div>
 
                     {cameraError ? (
-                      <div className="p-3 bg-red-950/50 border border-red-500/40 rounded-xl text-xs text-red-300">
+                      <div className="p-3 bg-red-500/15 border border-red-500/40 rounded-xl text-xs text-red-400">
                         {cameraError}
                       </div>
                     ) : (
@@ -879,8 +991,8 @@ function ClaimContent() {
                     )}
 
                     {scanError && (
-                      <div className="p-3 bg-amber-950/60 border border-amber-500/40 rounded-xl flex items-start gap-2 text-xs text-amber-200 text-left">
-                        <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="p-3 bg-amber-500/15 border border-amber-500/40 rounded-xl flex items-start gap-2 text-xs text-amber-400 text-left">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                         <span>{scanError}</span>
                       </div>
                     )}
@@ -903,15 +1015,19 @@ function ClaimContent() {
                     {claiming || processingChain ? (
                       <>
                         <Loader2 className="w-5 h-5 animate-spin" />
-                        <span>İşleniyor...</span>
+                        <span>{lang === "tr" ? "İşleniyor..." : "Processing..."}</span>
                       </>
                     ) : (
                       <>
                         <Camera className="w-5 h-5" />
                         <span>
                           {needsDeposit
-                            ? `Rozetimi Al & ${requiredSol} SOL İadeyi Başlat (QR Okut)`
-                            : "Rozetimi Al (QR Okut)"}
+                            ? lang === "tr"
+                              ? `Rozetimi Al & ${requiredSol} SOL İadeyi Başlat (QR Okut)`
+                              : `Claim Badge & Refund ${requiredSol} SOL (Scan QR)`
+                            : lang === "tr"
+                            ? "Rozetimi Al (QR Okut)"
+                            : "Claim My Badge (Scan QR)"}
                         </span>
                       </>
                     )}
@@ -921,7 +1037,6 @@ function ClaimContent() {
             )}
           </div>
         )}
-      </div>
     </main>
   );
 }
@@ -934,10 +1049,10 @@ function ClaimSession() {
 
 export default function ClaimPage() {
   return (
-    <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-      <Suspense fallback={<div className="text-slate-400 text-sm">Yükleniyor...</div>}>
+    <div className="min-h-[calc(100vh-5rem)] bg-transparent flex items-center justify-center p-6">
+      <Suspense fallback={<div className="text-slate-400 text-sm">Loading...</div>}>
         <ClaimSession />
       </Suspense>
-    </main>
+    </div>
   );
 }

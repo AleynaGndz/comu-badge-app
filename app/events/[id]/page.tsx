@@ -2,7 +2,6 @@
 
 import { useState, useEffect, use } from "react";
 import Link from "next/link";
-import { useWallet } from "@solana/wallet-adapter-react";
 import {
   Calendar,
   Clock,
@@ -15,8 +14,9 @@ import {
   Loader2,
   Building2,
 } from "lucide-react";
-import Navbar from "../../../components/Navbar";
+import BadgeImage from "../../../components/BadgeImage";
 import { useAppSettings } from "../../../context/AppSettingsContext";
+import { useNow } from "../../../hooks/useNow";
 
 interface EventItem {
   id: string;
@@ -42,12 +42,6 @@ interface CatalogBadge {
   en_desc?: string | null;
 }
 
-interface UserProfile {
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
-
 function formatCountdown(diffMs: number, lang: "tr" | "en") {
   const totalSec = Math.max(0, Math.floor(diffMs / 1000));
   const days = Math.floor(totalSec / 86400);
@@ -64,27 +58,42 @@ function formatCountdown(diffMs: number, lang: "tr" | "en") {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
+function EventCountdown({
+  openMs,
+  closeMs,
+  lang,
+}: {
+  openMs: number;
+  closeMs: number;
+  lang: "tr" | "en";
+}) {
+  const nowTs = useNow(1_000);
+  if (nowTs === null) {
+    return <span>--:--:--</span>;
+  }
+  if (nowTs < openMs) {
+    return <span>{formatCountdown(openMs - nowTs, lang)}</span>;
+  }
+  if (nowTs <= closeMs) {
+    return <span>{formatCountdown(closeMs - nowTs, lang)}</span>;
+  }
+  return <span>{lang === "tr" ? "Süre Doldu" : "Closed"}</span>;
+}
+
 export default function EventDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { publicKey } = useWallet();
   const { lang, theme } = useAppSettings();
   const isDark = theme === "dark";
 
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [event, setEvent] = useState<EventItem | null>(null);
   const [clubName, setClubName] = useState<string | null>(null);
   const [badgeInfo, setBadgeInfo] = useState<CatalogBadge | null>(null);
   const [loading, setLoading] = useState(true);
-  const [nowTs, setNowTs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowTs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const nowTs = useNow(15_000);
 
   useEffect(() => {
     let active = true;
@@ -92,31 +101,19 @@ export default function EventDetailPage({
     async function loadDetail() {
       setLoading(true);
       try {
-        const [meRes, evRes, clubsRes, catRes] = await Promise.all([
-          fetch("/api/auth/me"),
+        const [evRes, clubsRes, catRes] = await Promise.all([
           fetch("/api/events"),
           fetch("/api/clubs"),
           fetch("/api/badges/catalog"),
         ]);
 
-        const [meData, evData, clubsData, catData] = await Promise.all([
-          meRes.json(),
+        const [evData, clubsData, catData] = await Promise.all([
           evRes.json(),
           clubsRes.json(),
           catRes.json(),
         ]);
 
         if (!active) return;
-
-        if (
-          meData.success &&
-          meData.user &&
-          (!publicKey || meData.user.wallet_address === publicKey.toBase58())
-        ) {
-          setUserProfile(meData.user);
-        } else {
-          setUserProfile(null);
-        }
 
         const foundEvent: EventItem | undefined = Array.isArray(evData.events)
           ? evData.events.find((e: EventItem) => String(e.id) === String(id))
@@ -149,7 +146,7 @@ export default function EventDetailPage({
     return () => {
       active = false;
     };
-  }, [id, publicKey]);
+  }, [id]);
 
   const cardSurface = isDark
     ? "bg-slate-900/85 border-slate-800 text-white backdrop-blur-md"
@@ -159,7 +156,6 @@ export default function EventDetailPage({
   if (loading) {
     return (
       <div className="min-h-screen bg-transparent">
-        <Navbar userProfile={userProfile} />
         <div className="flex items-center justify-center py-28">
           <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
         </div>
@@ -170,7 +166,6 @@ export default function EventDetailPage({
   if (!event) {
     return (
       <div className="min-h-screen bg-transparent">
-        <Navbar userProfile={userProfile} />
         <main className="max-w-3xl mx-auto px-4 py-16 text-center">
           <div className={`p-8 rounded-2xl border space-y-4 ${cardSurface}`}>
             <h1 className="text-xl font-bold">
@@ -198,9 +193,9 @@ export default function EventDetailPage({
   const openMs = startMs - 15 * 60 * 1000;
   const closeMs = startMs + 2 * 60 * 60 * 1000;
 
-  const isUpcoming = nowTs < openMs;
-  const isLive = nowTs >= openMs && nowTs <= closeMs;
-  const isEnded = nowTs > closeMs;
+  const isUpcoming = nowTs !== null && nowTs < openMs;
+  const isLive = nowTs !== null && nowTs >= openMs && nowTs <= closeMs;
+  const isEnded = nowTs !== null && nowTs > closeMs;
 
   const depositLamports =
     typeof event.deposit_lamports === "number" ? event.deposit_lamports : 500_000_000;
@@ -222,8 +217,6 @@ export default function EventDetailPage({
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="max-w-4xl mx-auto px-4 sm:px-8 py-8">
         <Link
           href="/#etkinlikler"
@@ -306,13 +299,7 @@ export default function EventDetailPage({
                 </span>
               </div>
               <p className="text-xl font-mono font-extrabold tracking-wider">
-                {isUpcoming
-                  ? formatCountdown(openMs - nowTs, lang)
-                  : isLive
-                  ? formatCountdown(closeMs - nowTs, lang)
-                  : lang === "tr"
-                  ? "Süre Doldu"
-                  : "Closed"}
+                <EventCountdown openMs={openMs} closeMs={closeMs} lang={lang} />
               </p>
             </div>
 
@@ -353,19 +340,13 @@ export default function EventDetailPage({
                   : "bg-purple-50/70 border-purple-200"
               }`}
             >
-              {badgeInfo?.metadata_uri ? (
-                <div className="w-24 h-24 rounded-full bg-slate-900 p-2 flex items-center justify-center shrink-0 overflow-hidden shadow-md">
-                  <img
-                    src={`/api/badge-image?uri=${encodeURIComponent(badgeInfo.metadata_uri)}`}
-                    alt={badgeTitle || event.badge_key}
-                    className="w-full h-full object-contain mix-blend-lighten"
-                  />
-                </div>
-              ) : (
-                <div className="w-20 h-20 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
-                  <Award className="w-10 h-10" />
-                </div>
-              )}
+              <BadgeImage
+                uri={badgeInfo?.metadata_uri}
+                alt={badgeTitle || event.badge_key}
+                badgeKey={event.badge_key}
+                size="md"
+                alwaysCircle
+              />
 
               <div className="text-center sm:text-left">
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-purple-400">

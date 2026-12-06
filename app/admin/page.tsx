@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -18,8 +18,10 @@ import {
   RefreshCw,
   Award,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
+import ConfirmModal from "../../components/ConfirmModal";
 import { useAppSettings } from "../../context/AppSettingsContext";
+import { useAuth } from "../../context/AuthContext";
+import { useNow } from "../../hooks/useNow";
 
 interface EventItem {
   id: string;
@@ -44,31 +46,17 @@ interface CatalogBadge {
   en_title?: string | null;
 }
 
-interface UserProfile {
-  id: string;
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
-
 export default function AdminPage() {
-  const { publicKey, signMessage } = useWallet();
-  const prevWalletRef = useRef<string | null>(null);
-  const { lang, theme, customBadges } = useAppSettings();
+  const { publicKey } = useWallet();
+  const { lang, theme } = useAppSettings();
+  const { userProfile, authLoading, authError, signIn } = useAuth();
   const isDark = theme === "dark";
 
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 15000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(15_000);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [badgeCatalog, setBadgeCatalog] = useState<CatalogBadge[]>([]);
+  const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<EventItem | null>(null);
 
   // Etkinlik Rozet Düzenleme State'leri
   const [eventBadgeDrafts, setEventBadgeDrafts] = useState<Record<string, string>>({});
@@ -99,22 +87,6 @@ export default function AdminPage() {
     text: string;
   } | null>(null);
 
-  const loadEvents = useCallback(() => {
-    return fetch("/api/events")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.events)) {
-          setEvents(data.events);
-          const drafts: Record<string, string> = {};
-          data.events.forEach((ev: EventItem) => {
-            drafts[ev.id] = ev.badge_key || "";
-          });
-          setEventBadgeDrafts(drafts);
-        }
-      })
-      .catch((err) => console.error("Etkinlikler yüklenemedi:", err));
-  }, []);
-
   const loadBadgeCatalog = useCallback(() => {
     return fetch("/api/badges/catalog")
       .then((res) => res.json())
@@ -130,16 +102,16 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    loadEvents();
     loadBadgeCatalog();
-  }, [loadEvents, loadBadgeCatalog]);
+  }, [loadBadgeCatalog]);
 
   const currentWalletKey = publicKey?.toBase58() ?? null;
   const [previousWalletKey, setPreviousWalletKey] = useState(currentWalletKey);
   if (previousWalletKey !== currentWalletKey) {
     setPreviousWalletKey(currentWalletKey);
-    setUserProfile(null);
     setClubs([]);
+    setEvents([]);
+    setEventBadgeDrafts({});
     setActiveQrEvent(null);
     setClaimUrl("");
   }
@@ -147,50 +119,14 @@ export default function AdminPage() {
   const [previousIsAdmin, setPreviousIsAdmin] = useState(isAdmin);
   if (previousIsAdmin !== isAdmin) {
     setPreviousIsAdmin(isAdmin);
-    if (!isAdmin) setClubs([]);
-  }
-
-  useEffect(() => {
-    let active = true;
-    const currentWallet = publicKey ? publicKey.toBase58() : null;
-    const previousWallet = prevWalletRef.current;
-    prevWalletRef.current = currentWallet;
-
-    const logoutSession = async () => {
-      try {
-        await fetch("/api/auth/logout", { method: "POST" });
-      } catch {}
-      if (!active) return;
-      setUserProfile(null);
+    if (!isAdmin) {
       setClubs([]);
+      setEvents([]);
+      setEventBadgeDrafts({});
       setActiveQrEvent(null);
       setClaimUrl("");
-    };
-
-    if (!currentWallet) {
-      if (previousWallet) logoutSession();
-      return () => { active = false; };
     }
-
-    if (previousWallet && previousWallet !== currentWallet) {
-      logoutSession();
-    } else {
-      fetch("/api/auth/me")
-        .then((res) => res.json())
-        .then((data) => {
-          if (!active) return;
-          if (data.success && data.user?.wallet_address === currentWallet) {
-            setUserProfile(data.user);
-          } else if (data.success && data.user) {
-            logoutSession();
-          } else {
-            setUserProfile(null);
-          }
-        })
-        .catch(() => { if (active) setUserProfile(null); });
-    }
-    return () => { active = false; };
-  }, [publicKey]);
+  }
 
   useEffect(() => {
     if (userProfile?.role !== "admin") return;
@@ -208,64 +144,30 @@ export default function AdminPage() {
         }
       })
       .catch(() => {});
+
+    fetch("/api/events?managed=true")
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active) return;
+        if (data.success && Array.isArray(data.events)) {
+          setEvents(data.events);
+          const drafts: Record<string, string> = {};
+          data.events.forEach((ev: EventItem) => {
+            drafts[ev.id] = ev.badge_key || "";
+          });
+          setEventBadgeDrafts(drafts);
+        }
+      })
+      .catch((err) => console.error("Etkinlikler yüklenemedi:", err));
+
     return () => { active = false; };
   }, [userProfile]);
 
   const handleAdminLogin = async () => {
-    if (!publicKey || !signMessage) {
-      setAuthError(lang === "tr" ? "Cüzdan mesaj imzalamayı desteklemiyor." : "Wallet does not support signing.");
-      return;
-    }
-
-    setAuthLoading(true);
-    setAuthError(null);
-
-    try {
-      const walletAddress = publicKey.toBase58();
-      const nonceRes = await fetch("/api/auth/nonce", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wallet_address: walletAddress }),
-      });
-      const nonceData = await nonceRes.json();
-      if (!nonceRes.ok || !nonceData.success) throw new Error(nonceData.message || "Nonce alınamadı.");
-
-      const encodedMessage = new TextEncoder().encode(nonceData.message);
-      const signatureBytes = await signMessage(encodedMessage);
-
-      const loginRes = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wallet_address: walletAddress,
-          nonce: nonceData.nonce,
-          signature: Array.from(signatureBytes),
-        }),
-      });
-      const loginData = await loginRes.json();
-      if (!loginRes.ok || !loginData.success) throw new Error(loginData.message || "Giriş doğrulanamadı.");
-
-      setUserProfile(loginData.user);
-    } catch (err: unknown) {
-      const rawMsg = err instanceof Error ? err.message : "";
-      setAuthError(
-        rawMsg.toLowerCase().includes("rejected")
-          ? lang === "tr"
-            ? "İmza isteği iptal edildi."
-            : "Signature request rejected."
-          : rawMsg || "Oturum açılamadı."
-      );
-    } finally {
-      setAuthLoading(false);
-    }
+    await signIn();
   };
 
-  const combinedBadgeKeys = Array.from(
-    new Set([
-      ...badgeCatalog.map((b) => b.badge_key),
-      ...customBadges.map((b) => b.key),
-    ])
-  );
+  const combinedBadgeKeys = Array.from(new Set(badgeCatalog.map((b) => b.badge_key)));
 
   const handleOpenLiveQr = async (ev: EventItem) => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -444,6 +346,7 @@ export default function AdminPage() {
   };
 
   const getEventStatusBadge = (eventDateStr: string) => {
+    if (now === null) return null;
     const startMs = new Date(eventDateStr).getTime();
     const openMs = startMs - 15 * 60 * 1000;
     const closeMs = startMs + 2 * 60 * 60 * 1000;
@@ -479,8 +382,6 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} clubs={clubs} />
-
       <main className="w-full px-4 sm:px-6 lg:px-10 py-8">
         {/* Oturum Durum Çubuğu */}
         <div className={`mb-8 p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${cardSurface}`}>
@@ -608,10 +509,11 @@ export default function AdminPage() {
               <form onSubmit={handleCreateEvent} className="grid md:grid-cols-2 gap-4">
                 {clubs.length > 0 && (
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="event-club" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Kulüp Seçimi" : "Club"}
                     </label>
                     <select
+                      id="event-club"
                       value={selectedClubId}
                       onChange={(e) => setSelectedClubId(e.target.value)}
                       className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
@@ -626,10 +528,11 @@ export default function AdminPage() {
                 )}
 
                 <div>
-                  <label className={`block text-xs mb-1 ${mutedText}`}>
+                  <label htmlFor="event-title" className={`block text-xs mb-1 ${mutedText}`}>
                     {lang === "tr" ? "Etkinlik Başlığı" : "Event Title"}
                   </label>
                   <input
+                    id="event-title"
                     type="text"
                     required
                     placeholder={lang === "tr" ? "Örn: Solana Geliştirici Buluşması" : "e.g. Solana Dev Meetup"}
@@ -640,10 +543,11 @@ export default function AdminPage() {
                 </div>
 
                 <div>
-                  <label className={`block text-xs mb-1 ${mutedText}`}>
+                  <label htmlFor="event-date" className={`block text-xs mb-1 ${mutedText}`}>
                     {lang === "tr" ? "Başlangıç Tarih ve Saati" : "Start Date & Time"}
                   </label>
                   <input
+                    id="event-date"
                     type="datetime-local"
                     required
                     value={newDate}
@@ -654,10 +558,11 @@ export default function AdminPage() {
 
                 {combinedBadgeKeys.length > 0 && (
                   <div>
-                    <label className={`block text-xs mb-1 ${mutedText}`}>
+                    <label htmlFor="event-badge" className={`block text-xs mb-1 ${mutedText}`}>
                       {lang === "tr" ? "Verilecek cNFT Rozet Tasarımı" : "cNFT Badge Design"}
                     </label>
                     <select
+                      id="event-badge"
                       value={selectedBadgeKey}
                       onChange={(e) => setSelectedBadgeKey(e.target.value)}
                       className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none ${inputSurface}`}
@@ -672,10 +577,11 @@ export default function AdminPage() {
                 )}
 
                 <div className="md:col-span-2">
-                  <label className={`block text-xs mb-1 ${mutedText}`}>
+                  <label htmlFor="event-description" className={`block text-xs mb-1 ${mutedText}`}>
                     {lang === "tr" ? "Açıklama" : "Description"}
                   </label>
                   <textarea
+                    id="event-description"
                     rows={2}
                     value={newDescription}
                     onChange={(e) => setNewDescription(e.target.value)}
@@ -738,6 +644,9 @@ export default function AdminPage() {
                   {events.map((ev) => {
                     const draftValue = eventBadgeDrafts[ev.id] ?? ev.badge_key ?? "";
                     const isDirty = draftValue !== (ev.badge_key || "");
+                    const depositLamports =
+                      typeof ev.deposit_lamports === "number" ? ev.deposit_lamports : 500_000_000;
+                    const depositSol = depositLamports / 1_000_000_000;
 
                     return (
                       <div
@@ -758,7 +667,13 @@ export default function AdminPage() {
                               dateStyle: "medium",
                               timeStyle: "short",
                             })}
-                            {" • Depozito: 0.5 SOL"}
+                            {depositSol > 0
+                              ? lang === "tr"
+                                ? ` • Depozito: ${depositSol} SOL`
+                                : ` • Deposit: ${depositSol} SOL`
+                              : lang === "tr"
+                              ? " • Depozitosuz (0 SOL)"
+                              : " • No Deposit (0 SOL)"}
                           </p>
                         </div>
 
@@ -829,8 +744,9 @@ export default function AdminPage() {
 
                           <button
                             type="button"
-                            onClick={() => handleDeleteEvent(ev)}
+                            onClick={() => setConfirmDeleteEvent(ev)}
                             disabled={deletingEventId === ev.id}
+                            aria-label={lang === "tr" ? "Etkinliği Sil" : "Delete Event"}
                             className="p-1.5 bg-red-950/60 hover:bg-red-600 border border-red-500/40 text-red-300 hover:text-white rounded-lg transition cursor-pointer disabled:opacity-50 shrink-0"
                           >
                             {deletingEventId === ev.id ? (
@@ -853,6 +769,28 @@ export default function AdminPage() {
           </>
         )}
       </main>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteEvent)}
+        title={lang === "tr" ? "Etkinliği Sil" : "Delete Event"}
+        description={
+          confirmDeleteEvent
+            ? lang === "tr"
+              ? `"${confirmDeleteEvent.title}" etkinliğini kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`
+              : `Are you sure you want to permanently delete "${confirmDeleteEvent.title}"? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel={lang === "tr" ? "Evet, Sil" : "Yes, Delete"}
+        cancelLabel={lang === "tr" ? "İptal" : "Cancel"}
+        loading={Boolean(confirmDeleteEvent && deletingEventId === confirmDeleteEvent.id)}
+        isDark={isDark}
+        onCancel={() => setConfirmDeleteEvent(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteEvent) return;
+          await handleDeleteEvent(confirmDeleteEvent);
+          setConfirmDeleteEvent(null);
+        }}
+      />
     </div>
   );
 }

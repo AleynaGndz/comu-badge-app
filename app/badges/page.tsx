@@ -12,15 +12,12 @@ import {
   ExternalLink,
   Calendar,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
+import BadgeImage from "../../components/BadgeImage";
 import { useAppSettings } from "../../context/AppSettingsContext";
+import { useAuth } from "../../context/AuthContext";
+import { useNow } from "../../hooks/useNow";
+import { resolveBadgeText } from "../../lib/badge-labels";
 import badgesCatalog from "../../badges.json";
-
-interface UserProfile {
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
 
 interface CatalogBadge {
   badge_key: string;
@@ -47,62 +44,16 @@ interface EventItem {
   badge_key?: string | null;
 }
 
-const FALLBACK_LABELS: Record<
-  string,
-  { trTitle: string; enTitle: string; trDesc: string; enDesc: string }
-> = {
-  dev3pack: {
-    trTitle: "Dev3pack Build Station",
-    enTitle: "Dev3pack Build Station",
-    trDesc: "Solana & Web3 Geliştirici Katılım Rozeti",
-    enDesc: "Solana & Web3 Developer Attendance Badge",
-  },
-  movie_night: {
-    trTitle: "Kampüs Film Gecesi",
-    enTitle: "Campus Movie Night",
-    trDesc: "Topluluk Sosyal Etkinlik Rozeti",
-    enDesc: "Community Social Event Badge",
-  },
-  android: {
-    trTitle: "Android Geliştirme Atölyesi",
-    enTitle: "Android Development Workshop",
-    trDesc: "Mobil Teknoloji Eğitim Rozeti",
-    enDesc: "Mobile Tech Training Badge",
-  },
-  muhendislergunu: {
-    trTitle: "Mühendisler Günü",
-    enTitle: "Engineers' Day",
-    trDesc: "Mühendislik Topluluğu Özel Rozeti",
-    enDesc: "Engineering Community Special Badge",
-  },
-  "Tıpta Dijitalleşme": {
-    trTitle: "Tıpta Dijitalleşme",
-    enTitle: "Digitalization in Medicine",
-    trDesc: "Sağlık Teknolojileri ve İnovasyon Rozeti",
-    enDesc: "Health Technologies & Innovation Badge",
-  },
-  CoffeeTalk: {
-    trTitle: "CoffeeTalk",
-    enTitle: "CoffeeTalk",
-    trDesc: "Kampüs Networking ve Sohbet Rozeti",
-    enDesc: "Campus Networking & Meetup Badge",
-  },
-};
-
 export default function BadgesCatalogPage() {
   const { publicKey } = useWallet();
   const { lang, theme, badgeFilter, setBadgeFilter } = useAppSettings();
+  const { userProfile } = useAuth();
   const isDark = theme === "dark";
 
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [catalog, setCatalog] = useState<CatalogBadge[]>([]);
   const [myBadges, setMyBadges] = useState<EarnedBadge[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const nowMs = useNow(30_000);
   const [loading, setLoading] = useState(true);
 
   const activeFilter = badgeFilter || "all";
@@ -113,16 +64,13 @@ export default function BadgesCatalogPage() {
     async function loadBadgesData() {
       setLoading(true);
       try {
-        // 1. Oturum bilgisi
-        const meRes = await fetch("/api/auth/me");
-        const meData = await meRes.json();
-        if (active && meData.success && meData.user) {
-          setUserProfile(meData.user);
-        }
+        // 1. Canlı rozet kataloğu ve etkinlikler
+        const [catRes, evRes] = await Promise.all([
+          fetch("/api/badges/catalog"),
+          fetch("/api/events"),
+        ]);
+        const [catData, evData] = await Promise.all([catRes.json(), evRes.json()]);
 
-        // 2. Canlı rozet kataloğu
-        const catRes = await fetch("/api/badges/catalog");
-        const catData = await catRes.json();
         if (active && catData.success && Array.isArray(catData.badges)) {
           setCatalog(catData.badges);
         } else if (active) {
@@ -135,16 +83,12 @@ export default function BadgesCatalogPage() {
           setCatalog(fallbackList);
         }
 
-        // 3. Aktif ve gelecek etkinlikler
-        const evRes = await fetch("/api/events");
-        const evData = await evRes.json();
         if (active && evData.success && Array.isArray(evData.events)) {
           setEvents(evData.events);
         }
 
-        // 4. Kullanıcının kazandığı rozetler
-        const walletToQuery =
-          publicKey?.toBase58() || (meData.success ? meData.user?.wallet_address : null);
+        // 2. Kullanıcının kazandığı rozetler
+        const walletToQuery = publicKey?.toBase58() || userProfile?.wallet_address || null;
         if (walletToQuery) {
           const earnedRes = await fetch(
             `/api/badges?wallet=${encodeURIComponent(walletToQuery)}`
@@ -167,11 +111,12 @@ export default function BadgesCatalogPage() {
     return () => {
       active = false;
     };
-  }, [publicKey]);
+  }, [publicKey, userProfile?.wallet_address]);
 
   // Yoklaması aktif (başlangıç + 2 saat geçmemiş) veya gelecekte olan etkinlikler
   const activeOrUpcomingEvents = events.filter((ev) => {
     if (!ev.badge_key) return false;
+    if (nowMs === null) return true;
     const closeMs = new Date(ev.event_date).getTime() + 2 * 60 * 60 * 1000;
     return closeMs > nowMs;
   });
@@ -205,8 +150,6 @@ export default function BadgesCatalogPage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
         <Link
           href="/"
@@ -307,15 +250,7 @@ export default function BadgesCatalogPage() {
         ) : (
           <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
             {displayedCatalog.map((item) => {
-              const fb = FALLBACK_LABELS[item.badge_key];
-              const title =
-                lang === "tr"
-                  ? item.tr_title || fb?.trTitle || item.badge_key
-                  : item.en_title || fb?.enTitle || item.badge_key;
-              const desc =
-                lang === "tr"
-                  ? item.tr_desc || fb?.trDesc || "UniBadge Kampüs Katılım Rozeti"
-                  : item.en_desc || fb?.enDesc || "UniBadge Campus Attendance Badge";
+              const { title, desc } = resolveBadgeText(item.badge_key, lang, item);
               const owned = isOwnedBadge(item);
               const earnedRecord = myBadges.find(
                 (b) =>
@@ -343,23 +278,14 @@ export default function BadgesCatalogPage() {
                   )}
 
                   <div className="flex flex-col items-center">
-                    <div
-                      className={`w-32 h-32 flex items-center justify-center mb-4 overflow-hidden ${
-                        isDark
-                          ? ""
-                          : "rounded-full bg-slate-900 p-2 shadow-md ring-2 ring-purple-200"
-                      }`}
-                    >
-                      <img
-                        src={`/api/badge-image?uri=${encodeURIComponent(item.metadata_uri)}`}
-                        alt={title}
-                        className={`w-full h-full object-contain mix-blend-lighten ${
-                          item.badge_key.toLowerCase().includes("dev3pack")
-                            ? "scale-125"
-                            : "scale-100"
-                        }`}
-                      />
-                    </div>
+                    <BadgeImage
+                      uri={item.metadata_uri}
+                      alt={title}
+                      badgeKey={item.badge_key}
+                      isDark={isDark}
+                      size="lg"
+                      className="mb-4"
+                    />
 
                     <h2 className="font-bold text-base">{title}</h2>
                     <p className={`text-xs mt-1.5 leading-relaxed ${mutedText}`}>{desc}</p>

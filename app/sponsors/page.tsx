@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useWallet } from "@solana/wallet-adapter-react";
 import {
   Gift,
   Sparkles,
@@ -14,14 +13,8 @@ import {
   Award,
   AlertCircle,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
 import { useAppSettings } from "../../context/AppSettingsContext";
-
-interface UserProfile {
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
+import { useAuth } from "../../context/AuthContext";
 
 interface RewardCampaign {
   id: string;
@@ -41,11 +34,10 @@ interface CouponItem {
 }
 
 export default function SponsorsShowcasePage() {
-  const { publicKey } = useWallet();
   const { lang, theme, sponsorFilter, setSponsorFilter } = useAppSettings();
+  const { userProfile, authChecked } = useAuth();
   const isDark = theme === "dark";
 
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [rewards, setRewards] = useState<RewardCampaign[]>([]);
   const [myCoupons, setMyCoupons] = useState<CouponItem[]>([]);
   const [availableBalance, setAvailableBalance] = useState<number>(0);
@@ -56,44 +48,35 @@ export default function SponsorsShowcasePage() {
   const activeTab = sponsorFilter || "all";
 
   useEffect(() => {
+    if (!authChecked) return;
     let active = true;
 
     async function loadData() {
       setLoading(true);
       try {
-        // 1. Oturum kontrolü
-        const meRes = await fetch("/api/auth/me");
-        const meData = await meRes.json();
-        const isStudent =
-          meData.success &&
-          meData.user &&
-          (!publicKey || meData.user.wallet_address === publicKey.toBase58());
+        const isStudent = Boolean(userProfile && userProfile.role === "student");
 
-        if (active && isStudent) {
-          setUserProfile(meData.user);
-        } else if (active) {
-          setUserProfile(null);
-        }
-
-        // 2. Kampanyaları getir (öğrenci giriş yaptıysa uygunluk bilgisiyle)
-        const rewardsUrl =
-          isStudent && meData.user.role === "student"
-            ? "/api/rewards?eligibility=true"
-            : "/api/rewards";
+        // 1. Kampanyaları getir (öğrenci giriş yaptıysa uygunluk bilgisiyle)
+        const rewardsUrl = isStudent
+          ? "/api/rewards?eligibility=true"
+          : "/api/rewards";
         const rewRes = await fetch(rewardsUrl);
         const rewData = await rewRes.json();
         if (active && rewData.success && Array.isArray(rewData.rewards)) {
           setRewards(rewData.rewards);
         }
 
-        // 3. Öğrenci kupon ve harcanabilir rozet bakiyesini getir
-        if (isStudent && meData.user.role === "student") {
+        // 2. Öğrenci kupon ve harcanabilir rozet bakiyesini getir
+        if (isStudent) {
           const cpnRes = await fetch("/api/coupons");
           const cpnData = await cpnRes.json();
           if (active && cpnData.success) {
             setMyCoupons(Array.isArray(cpnData.coupons) ? cpnData.coupons : []);
             setAvailableBalance(Number(cpnData.balance?.available ?? 0));
           }
+        } else if (active) {
+          setMyCoupons([]);
+          setAvailableBalance(0);
         }
       } catch {
         // Sessiz geç
@@ -106,7 +89,7 @@ export default function SponsorsShowcasePage() {
     return () => {
       active = false;
     };
-  }, [publicKey]);
+  }, [authChecked, userProfile]);
 
   const handleGenerateCoupon = async (rewardId: string) => {
     setClaimingId(rewardId);
@@ -154,8 +137,6 @@ export default function SponsorsShowcasePage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
         <Link
           href="/"

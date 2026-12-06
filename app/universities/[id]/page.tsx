@@ -1,36 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Users, MapPin, Calendar, ArrowRight } from "lucide-react";
-import Navbar from "../../../components/Navbar";
 import { useAppSettings } from "../../../context/AppSettingsContext";
-import { UNIVERSITIES_DATA } from "../../../lib/universities";
+import { useUniversities } from "../../../hooks/useUniversities";
 
 export default function UniversityDetailPage() {
   const params = useParams();
   const router = useRouter();
   const uniId = String(params?.id || "");
   const { lang, theme, setSelectedClubId, setSelectedUniversity } = useAppSettings();
+  const { universities, loading } = useUniversities();
   const isDark = theme === "dark";
 
-  const [userProfile, setUserProfile] = useState<{
-    wallet_address: string;
-    name?: string | null;
-    role?: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    fetch("/api/auth/me")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.user) setUserProfile(data.user);
-      })
-      .catch(() => {});
-  }, []);
-
-  const university = UNIVERSITIES_DATA.find((u) => u.id === uniId);
+  const university = universities.find((u) => u.id === uniId);
 
   const cardSurface = isDark
     ? "bg-slate-900/85 border-slate-800 text-white backdrop-blur-md"
@@ -40,8 +24,6 @@ export default function UniversityDetailPage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="w-full px-4 sm:px-6 lg:px-10 py-8">
         <Link
           href="/universities"
@@ -53,7 +35,15 @@ export default function UniversityDetailPage() {
 
         {!university ? (
           <div className={`p-8 rounded-2xl border text-center ${cardSurface}`}>
-            <p className="text-sm">{lang === "tr" ? "Üniversite bulunamadı." : "University not found."}</p>
+            <p className="text-sm">
+              {loading
+                ? lang === "tr"
+                  ? "Üniversite bilgileri yükleniyor..."
+                  : "Loading university details..."
+                : lang === "tr"
+                ? "Üniversite bulunamadı."
+                : "University not found."}
+            </p>
           </div>
         ) : (
           <>

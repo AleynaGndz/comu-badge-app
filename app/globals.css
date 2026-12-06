@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --background: #ffffff;
@@ -8,8 +9,6 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,7 +21,6 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
 
 html,
@@ -58,7 +56,7 @@ html.dark body::before {
   inset: 0;
   z-index: -1;
   background-color: #020617;
-  background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.2), rgba(2, 6, 23, 0.5)), url('/background-dark.png');
+  background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.2), rgba(2, 6, 23, 0.5)), url('/background-dark.webp');
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
@@ -68,7 +66,7 @@ html.dark body::before {
 /* Mobil Koyu Mod (1080x1920) */
 @media (max-width: 768px) {
   html.dark body::before {
-    background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.2), rgba(2, 6, 23, 0.5)), url('/background-mobile.png');
+    background-image: linear-gradient(to bottom, rgba(2, 6, 23, 0.2), rgba(2, 6, 23, 0.5)), url('/background-mobile.webp');
   }
 }
 
@@ -94,7 +92,7 @@ html.light body::before {
   inset: 0;
   z-index: -1;
   background-color: #f8fafc;
-  background-image: linear-gradient(to bottom, rgba(248, 250, 252, 0.2), rgba(248, 250, 252, 0.45)), url('/background-light.png');
+  background-image: linear-gradient(to bottom, rgba(248, 250, 252, 0.2), rgba(248, 250, 252, 0.45)), url('/background-light.webp');
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
@@ -104,8 +102,15 @@ html.light body::before {
 /* Mobil Açık Mod (1080x1920) */
 @media (max-width: 768px) {
   html.light body::before {
-    background-image: linear-gradient(to bottom, rgba(248, 250, 252, 0.2), rgba(248, 250, 252, 0.45)), url('/background-light-mobile.png');
+    background-image: linear-gradient(to bottom, rgba(248, 250, 252, 0.2), rgba(248, 250, 252, 0.45)), url('/background-light-mobile.webp');
   }
+}
+
+/* Tema değişimi sırasında buton ve kart geçiş gecikmesini önle (tüm ekran boyutları) */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
 }
 
 /* =========================================
@@ -123,10 +128,4 @@ html.light body::before {
     height: 16px !important;
     margin-right: 6px !important;
   }
-  /* Tema değişimi sırasında buton ve kart geçiş gecikmesini önle */
-html.theme-switching *,
-html.theme-switching *::before,
-html.theme-switching *::after {
-  transition: none !important;
-}
 }

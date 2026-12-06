@@ -4,7 +4,6 @@ import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Users, Heart, Building2, ArrowRight, Sparkles } from "lucide-react";
-import Navbar from "../../components/Navbar";
 import { useAppSettings } from "../../context/AppSettingsContext";
 import { useUniversities } from "../../hooks/useUniversities";
 import { useClubSocial } from "../../hooks/useClubSocial";
@@ -51,16 +50,14 @@ function ClubsContent() {
           accentColor: activeUniversity.accentColor,
         }));
 
-  const pageBg = theme === "dark" ? "bg-slate-950 text-white" : "bg-slate-50 text-slate-900";
+  const pageBg = theme === "dark" ? "bg-transparent text-white" : "bg-transparent text-slate-900";
   const cardBg =
     theme === "dark"
-      ? "bg-slate-900/80 border-slate-800 hover:border-purple-500/50"
+      ? "bg-slate-900/85 border-slate-800 hover:border-purple-500/50 backdrop-blur-md"
       : "bg-white border-slate-200 hover:border-purple-400 shadow-sm";
 
   return (
     <div className={`min-h-screen ${pageBg}`}>
-      <Navbar />
-
       <main className="w-full px-4 sm:px-6 lg:px-10 py-10">
         {/* Başlık ve Aktif Üniversite Bilgisi */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
@@ -230,7 +227,7 @@ function ClubsContent() {
 
 export default function ClubsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
+    <Suspense fallback={<div className="min-h-screen bg-transparent" />}>
       <ClubsContent />
     </Suspense>
   );

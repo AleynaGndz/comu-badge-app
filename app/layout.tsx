@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import WalletContextProvider from "./WalletContextProvider";
 import { AppSettingsProvider } from "../context/AppSettingsContext";
+import { AuthProvider } from "../context/AuthContext";
+import Navbar from "../components/Navbar";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -20,7 +22,12 @@ export default function RootLayout({
     <html lang="tr" className="dark">
       <body className={inter.className}>
         <AppSettingsProvider>
-          <WalletContextProvider>{children}</WalletContextProvider>
+          <WalletContextProvider>
+            <AuthProvider>
+              <Navbar />
+              {children}
+            </AuthProvider>
+          </WalletContextProvider>
         </AppSettingsProvider>
       </body>
     </html>

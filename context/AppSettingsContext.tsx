@@ -1,20 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useSyncExternalStore, useMemo } from "react";
+import React, { createContext, useContext, useState, useEffect, useSyncExternalStore } from "react";
 
 export type Lang = "tr" | "en";
 export type ThemeMode = "dark" | "light";
 export type SponsorFilter = "all" | "main" | "event";
 export type BadgeFilter = "all" | "collectible" | "mine";
-
-export interface CustomBadge {
-  key: string;
-  imageUrl: string;
-  trTitle: string;
-  enTitle: string;
-  trDesc: string;
-  enDesc: string;
-}
 
 interface AppSettingsContextType {
   lang: Lang;
@@ -30,8 +21,6 @@ interface AppSettingsContextType {
   badgeFilter: BadgeFilter;
   setBadgeFilter: (filter: BadgeFilter) => void;
   resetFilters: () => void;
-  customBadges: CustomBadge[];
-  addCustomBadge: (badge: CustomBadge) => void;
 }
 
 const AppSettingsContext = createContext<AppSettingsContextType | undefined>(undefined);
@@ -66,13 +55,6 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const [sponsorFilter, setSponsorFilter] = useState<SponsorFilter>("all");
   const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>("all");
-  const savedBadges = useSavedSetting("unibadge_custom_badges", "[]");
-  const customBadges = useMemo<CustomBadge[]>(() => {
-    try {
-      const badges = JSON.parse(savedBadges);
-      return Array.isArray(badges) ? badges : [];
-    } catch { return []; }
-  }, [savedBadges]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -105,11 +87,6 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
     setBadgeFilter("all");
   };
 
-  const addCustomBadge = (badge: CustomBadge) => {
-    const updated = [badge, ...customBadges.filter((b) => b.key !== badge.key)];
-    saveSetting("unibadge_custom_badges", JSON.stringify(updated));
-  };
-
   return (
     <AppSettingsContext.Provider
       value={{
@@ -126,8 +103,6 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
         badgeFilter,
         setBadgeFilter,
         resetFilters,
-        customBadges,
-        addCustomBadge,
       }}
     >
       {children}

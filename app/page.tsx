@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useWallet } from "@solana/wallet-adapter-react";
 import {
   Calendar,
@@ -15,24 +14,23 @@ import {
   Check,
   X,
   Gift,
-  Lock,
-  Unlock,
   AlertCircle,
   Filter,
   Users,
-  BookmarkCheck,
 } from "lucide-react";
 import badgesCatalog from "../badges.json";
-import Navbar from "../components/Navbar";
+import BadgeImage from "../components/BadgeImage";
+import EventCard, { type EventCardItem } from "../components/EventCard";
+import RewardCard, {
+  type RewardCampaignItem,
+  type StudentCouponItem,
+} from "../components/RewardCard";
 import { useAppSettings } from "../context/AppSettingsContext";
+import { useAuth } from "../context/AuthContext";
+import { useNow } from "../hooks/useNow";
+import { resolveBadgeText } from "../lib/badge-labels";
 
-interface EventItem {
-  id: string;
-  title: string;
-  description: string;
-  event_date: string;
-  club_id?: string | null;
-}
+type EventItem = EventCardItem;
 
 interface ClubItem {
   id: string;
@@ -47,31 +45,8 @@ interface BadgeItem {
   tx_signature?: string;
 }
 
-interface UserProfile {
-  id: string;
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
-
-interface RewardCampaign {
-  id: string;
-  title: string;
-  description?: string | null;
-  required_badges: number;
-  required_badge_key?: string | null;
-  has_required_badge?: boolean;
-  expires_at?: string | null;
-}
-
-interface StudentCoupon {
-  id: string;
-  reward_id: string;
-  code: string;
-  status?: string;
-  used_at?: string | null;
-  badge_cost?: number;
-}
+type RewardCampaign = RewardCampaignItem;
+type StudentCoupon = StudentCouponItem;
 
 interface ServerBalance {
   available: number;
@@ -79,82 +54,18 @@ interface ServerBalance {
   total: number;
 }
 
-const BADGE_LABELS: Record<string, { trTitle: string; enTitle: string; trDesc: string; enDesc: string }> = {
-  dev3pack: {
-    trTitle: "Dev3pack Build Station",
-    enTitle: "Dev3pack Build Station",
-    trDesc: "Solana & Web3 Geliştirici Katılım Rozeti",
-    enDesc: "Solana & Web3 Developer Attendance Badge",
-  },
-  movie_night: {
-    trTitle: "Kampüs Film Gecesi",
-    enTitle: "Campus Movie Night",
-    trDesc: "Topluluk Sosyal Etkinlik Rozeti",
-    enDesc: "Community Social Event Badge",
-  },
-  android: {
-    trTitle: "Android Geliştirme Atölyesi",
-    enTitle: "Android Development Workshop",
-    trDesc: "Mobil Teknoloji Eğitim Rozeti",
-    enDesc: "Mobile Tech Training Badge",
-  },
-  muhendislergunu: {
-    trTitle: "Mühendisler Günü",
-    enTitle: "Engineers' Day",
-    trDesc: "Mühendislik Topluluğu Özel Rozeti",
-    enDesc: "Engineering Community Special Badge",
-  },
-  "Tıpta Dijitalleşme": {
-    trTitle: "Tıpta Dijitalleşme",
-    enTitle: "Digitalization in Medicine",
-    trDesc: "Sağlık Teknolojileri ve İnovasyon Rozeti",
-    enDesc: "Health Technologies & Innovation Badge",
-  },
-  CoffeeTalk: {
-    trTitle: "CoffeeTalk",
-    enTitle: "CoffeeTalk",
-    trDesc: "Kampüs Networking ve Sohbet Rozeti",
-    enDesc: "Campus Networking & Meetup Badge",
-  },
-};
-
-function IpfsBadgeImage({ uri, alt, isDark }: { uri: string; alt: string; isDark: boolean }) {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
-    return (
-      <div className="w-24 h-24 bg-purple-500/20 text-purple-500 rounded-full flex items-center justify-center mb-3">
-        <Award className="w-10 h-10" />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className={`w-28 h-28 flex items-center justify-center mb-3 overflow-hidden transition-all ${
-        isDark
-          ? ""
-          : "rounded-full bg-slate-900 p-2 shadow-md ring-2 ring-purple-200"
-      }`}
-    >
-      <Image
-        unoptimized
-        width={112}
-        height={112}
-        src={`/api/badge-image?uri=${encodeURIComponent(uri)}`}
-        alt={alt}
-        onError={() => setFailed(true)}
-        className={`w-full h-full object-contain mix-blend-lighten ${
-          alt.includes("Dev3pack") ? "scale-125" : "scale-100"
-        }`}
-      />
-    </div>
-  );
+interface CatalogBadgeItem {
+  badge_key: string;
+  metadata_uri: string;
+  image_url?: string | null;
+  tr_title?: string | null;
+  en_title?: string | null;
+  tr_desc?: string | null;
+  en_desc?: string | null;
 }
 
 export default function Home() {
-  const { publicKey, signMessage } = useWallet();
-  const prevWalletRef = useRef<string | null>(null);
+  const { publicKey } = useWallet();
   const {
     lang,
     theme,
@@ -162,18 +73,20 @@ export default function Home() {
     selectedClubId,
     badgeFilter,
     resetFilters,
-    customBadges,
   } = useAppSettings();
+  const { userProfile, setUserProfile, authLoading, authError, signIn } = useAuth();
 
   const isDark = theme === "dark";
 
   const [events, setEvents] = useState<EventItem[]>([]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const nowMs = useNow(30_000);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
+  const [catalogBadges, setCatalogBadges] = useState<CatalogBadgeItem[]>(() =>
+    Object.entries(badgesCatalog).map(([key, uri]) => ({
+      badge_key: key,
+      metadata_uri: uri,
+    }))
+  );
   const [myBadges, setMyBadges] = useState<BadgeItem[]>([]);
   const [rewards, setRewards] = useState<RewardCampaign[]>([]);
   const [myCoupons, setMyCoupons] = useState<StudentCoupon[]>([]);
@@ -181,10 +94,7 @@ export default function Home() {
   const [couponLoadingId, setCouponLoadingId] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [registeredEventIds, setRegisteredEventIds] = useState<string[]>([]);
-
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [registeredEventsLoaded, setRegisteredEventsLoaded] = useState(false);
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
@@ -284,17 +194,26 @@ export default function Home() {
         }
       })
       .catch(() => {});
+
+    fetch("/api/badges/catalog")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.badges) && data.badges.length > 0) {
+          setCatalogBadges(data.badges);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const walletKey = publicKey?.toBase58() ?? null;
   const [previousWalletKey, setPreviousWalletKey] = useState(walletKey);
   if (previousWalletKey !== walletKey) {
     setPreviousWalletKey(walletKey);
-    setUserProfile(null);
     setMyCoupons([]);
     setServerBalance(null);
     setMyBadges([]);
     setRegisteredEventIds([]);
+    setRegisteredEventsLoaded(false);
   }
   const [previousProfile, setPreviousProfile] = useState(userProfile);
   if (previousProfile !== userProfile) {
@@ -303,55 +222,17 @@ export default function Home() {
       setMyCoupons([]);
       setServerBalance(null);
       setRegisteredEventIds([]);
+      setRegisteredEventsLoaded(false);
+    } else {
+      setNameInput(userProfile.name || "");
     }
   }
 
   useEffect(() => {
+    if (!walletKey) return;
     let active = true;
-    const currentWallet = publicKey ? publicKey.toBase58() : null;
-    const previousWallet = prevWalletRef.current;
-    prevWalletRef.current = currentWallet;
 
-    const logoutServerSession = async () => {
-      try {
-        await fetch("/api/auth/logout", { method: "POST" });
-      } catch {}
-      if (!active) return;
-      setUserProfile(null);
-      setMyCoupons([]);
-      setServerBalance(null);
-      setRegisteredEventIds([]);
-    };
-
-    if (!currentWallet) {
-      if (previousWallet) logoutServerSession();
-      return () => {
-        active = false;
-      };
-    }
-
-    if (previousWallet && previousWallet !== currentWallet) {
-      logoutServerSession();
-    } else {
-      fetch("/api/auth/me")
-        .then((res) => res.json())
-        .then((data) => {
-          if (!active) return;
-          if (data.success && data.user?.wallet_address === currentWallet) {
-            setUserProfile(data.user);
-            setNameInput(data.user.name || "");
-          } else if (data.success && data.user) {
-            logoutServerSession();
-          } else {
-            setUserProfile(null);
-          }
-        })
-        .catch(() => {
-          if (active) setUserProfile(null);
-        });
-    }
-
-    fetch(`/api/badges?wallet=${encodeURIComponent(currentWallet)}`)
+    fetch(`/api/badges?wallet=${encodeURIComponent(walletKey)}`)
       .then((res) => res.json())
       .then((data) => {
         if (!active) return;
@@ -367,7 +248,7 @@ export default function Home() {
     return () => {
       active = false;
     };
-  }, [publicKey]);
+  }, [walletKey]);
 
   useEffect(() => {
     if (!userProfile) return;
@@ -405,70 +286,55 @@ export default function Home() {
     };
   }, [userProfile]);
 
-  // Kayıt yaptırılan (RSVP) etkinlikleri kontrol et
+  // Kayıt yaptırılan (RSVP) etkinlikleri yalnızca ilgili sekme açıldığında kontrol et (rate-limit korumalı)
+  const isStudentUser = Boolean(userProfile && (!userProfile.role || userProfile.role === "student"));
+  const loadingRegisteredEvents =
+    eventStatusFilter === "registered" &&
+    isStudentUser &&
+    events.length > 0 &&
+    !registeredEventsLoaded;
+
   useEffect(() => {
-    if (!userProfile || events.length === 0) return;
+    if (
+      eventStatusFilter !== "registered" ||
+      !isStudentUser ||
+      events.length === 0 ||
+      registeredEventsLoaded
+    ) {
+      return;
+    }
     let active = true;
 
     async function checkRegisteredEvents() {
-      const checks = await Promise.all(
-        events.map(async (ev) => {
-          try {
-            const res = await fetch(`/api/rsvp?event=${encodeURIComponent(ev.id)}`);
-            const data = await res.json();
-            if (data.success && data.deposit && data.deposit.status !== "none") {
-              return ev.id;
-            }
-          } catch {}
-          return null;
-        })
-      );
+      const confirmedIds: string[] = [];
+      for (const ev of events) {
+        if (!active) return;
+        try {
+          const res = await fetch(`/api/rsvp?event=${encodeURIComponent(ev.id)}`);
+          if (res.status === 401 || res.status === 403 || res.status === 429) {
+            break;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (data.deposit?.state === "confirmed") {
+            confirmedIds.push(ev.id);
+          }
+        } catch {}
+      }
       if (!active) return;
-      setRegisteredEventIds(checks.filter((id): id is string => Boolean(id)));
+      setRegisteredEventIds(confirmedIds);
+      setRegisteredEventsLoaded(true);
     }
 
     checkRegisteredEvents();
     return () => {
       active = false;
     };
-  }, [userProfile, events]);
+  }, [eventStatusFilter, isStudentUser, events, registeredEventsLoaded]);
 
   const handleWalletLogin = async () => {
-    if (!publicKey || !signMessage) return;
-    setAuthLoading(true);
-    setAuthError(null);
-
-    try {
-      const walletAddress = publicKey.toBase58();
-      const nonceRes = await fetch("/api/auth/nonce", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wallet_address: walletAddress }),
-      });
-      const nonceData = await nonceRes.json();
-      if (!nonceRes.ok || !nonceData.success) throw new Error(nonceData.message || "Nonce error");
-
-      const encodedMessage = new TextEncoder().encode(nonceData.message);
-      const signatureBytes = await signMessage(encodedMessage);
-
-      const loginRes = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wallet_address: walletAddress,
-          nonce: nonceData.nonce,
-          signature: Array.from(signatureBytes),
-        }),
-      });
-      const loginData = await loginRes.json();
-      if (!loginRes.ok || !loginData.success) throw new Error(loginData.message || "Login failed");
-
-      setUserProfile(loginData.user);
-      setNameInput(loginData.user.name || "");
-    } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : "Sign error");
-    } finally {
-      setAuthLoading(false);
+    const loggedIn = await signIn();
+    if (loggedIn) {
+      setNameInput(loggedIn.name || "");
     }
   };
 
@@ -526,20 +392,23 @@ export default function Home() {
     }
   };
 
-  const catalogEntries = Object.entries(badgesCatalog);
   const totalBadges = serverBalance ? serverBalance.total : myBadges.length;
   const spentBadges = serverBalance ? serverBalance.spent : 0;
   const badgeCount = serverBalance ? serverBalance.available : Math.max(0, totalBadges - spentBadges);
 
   const filteredEvents = events.filter((ev) => {
-    if (selectedClubId && ev.club_id && ev.club_id !== selectedClubId) return false;
+    if (selectedClubId && ev.club_id !== selectedClubId) return false;
     return true;
   });
 
-  const nowSnapshot = nowMs;
+  const selectedClubName = selectedClubId
+    ? clubs.find((c) => c.id === selectedClubId)?.name || selectedClubId
+    : null;
+
   const activeOrUpcomingCount = filteredEvents.filter((ev) => {
+    if (nowMs === null) return true;
     const closeMs = new Date(ev.event_date).getTime() + 2 * 60 * 60 * 1000;
-    return nowSnapshot <= closeMs;
+    return nowMs <= closeMs;
   }).length;
 
   const cardSurface = isDark
@@ -549,35 +418,18 @@ export default function Home() {
   const mutedText = isDark ? "!text-slate-400" : "!text-slate-600";
 
   // Ana sayfada vitrin olarak gösterilecek özet rozet listesi (ilk 3 rozet)
-  const featuredCatalogItems = [
-    ...customBadges.map((b) => ({
-      key: b.key,
-      uri: b.imageUrl,
-      title: lang === "tr" ? b.trTitle : b.enTitle,
-      desc: lang === "tr" ? b.trDesc : b.enDesc,
-      isCustom: true,
-    })),
-    ...catalogEntries.map(([key, imageUrl]) => {
-      const info = BADGE_LABELS[key] || {
-        trTitle: key,
-        enTitle: key,
-        trDesc: "UniBadge Topluluk Rozeti",
-        enDesc: "UniBadge Community Badge",
-      };
-      return {
-        key,
-        uri: imageUrl,
-        title: lang === "tr" ? info.trTitle : info.enTitle,
-        desc: lang === "tr" ? info.trDesc : info.enDesc,
-        isCustom: false,
-      };
-    }),
-  ].slice(0, 3);
+  const featuredCatalogItems = catalogBadges.slice(0, 3).map((b) => {
+    const { title, desc } = resolveBadgeText(b.badge_key, lang, b);
+    return {
+      key: b.badge_key,
+      uri: b.metadata_uri || b.image_url || "",
+      title,
+      desc,
+    };
+  });
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} clubs={clubs} />
-
       <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
         {/* Aktif Filtre Bildirim Çubuğu */}
         {(selectedUniversity || selectedClubId || badgeFilter !== "all") && (
@@ -587,7 +439,7 @@ export default function Home() {
               <span>
                 {t.activeFilterLabel}{" "}
                 <strong className="text-purple-400 uppercase">
-                  {selectedUniversity || selectedClubId || badgeFilter}
+                  {selectedClubName || selectedUniversity || badgeFilter}
                 </strong>
               </span>
             </div>
@@ -661,7 +513,7 @@ export default function Home() {
               >
                 <p className={`text-[11px] ${mutedText}`}>{t.statCollectibleBadges}</p>
                 <p className="text-lg sm:text-xl font-extrabold text-indigo-400 mt-0.5">
-                  {customBadges.length + catalogEntries.length}
+                  {catalogBadges.length}
                 </p>
               </div>
               <div
@@ -799,13 +651,13 @@ export default function Home() {
                     key={badge.id}
                     className={`border rounded-2xl p-4 flex flex-col items-center text-center ${cardSurface}`}
                   >
-                    {badge.image_url ? (
-                      <IpfsBadgeImage uri={badge.image_url} alt={badge.title} isDark={isDark} />
-                    ) : (
-                      <div className="w-16 h-16 bg-purple-500/20 text-purple-400 rounded-full flex items-center justify-center mb-3">
-                        <Award className="w-8 h-8" />
-                      </div>
-                    )}
+                    <BadgeImage
+                      uri={badge.image_url}
+                      alt={badge.title}
+                      isDark={isDark}
+                      size="lg"
+                      className="mb-3"
+                    />
                     <h3 className="font-semibold text-sm">{badge.title}</h3>
                     <span className="text-[11px] text-emerald-500 mt-1">{t.verifiedCnft}</span>
                   </div>
@@ -829,6 +681,7 @@ export default function Home() {
 
             <input
               type="text"
+              aria-label={lang === "tr" ? "Etkinlik ara" : "Search events"}
               value={eventSearch}
               onChange={(e) => setEventSearch(e.target.value)}
               placeholder={lang === "tr" ? "Etkinlik ara..." : "Search events..."}
@@ -849,10 +702,13 @@ export default function Home() {
               },
               {
                 id: "registered",
-                label:
-                  lang === "tr"
+                label: registeredEventsLoaded
+                  ? lang === "tr"
                     ? `Kayıt Yaptırdıklarım (${registeredEventIds.length})`
-                    : `My Registrations (${registeredEventIds.length})`,
+                    : `My Registrations (${registeredEventIds.length})`
+                  : lang === "tr"
+                  ? "Kayıt Yaptırdıklarım"
+                  : "My Registrations",
               },
               { id: "live", label: lang === "tr" ? "Yoklama Aktif" : "Check-in Open" },
               { id: "upcoming", label: lang === "tr" ? "Yaklaşan" : "Upcoming" },
@@ -902,6 +758,7 @@ export default function Home() {
               if (eventStatusFilter === "registered") {
                 return registeredEventIds.includes(ev.id);
               }
+              if (nowMs === null) return true;
               if (eventStatusFilter === "active_upcoming") {
                 return nowMs <= closeMs;
               }
@@ -910,6 +767,19 @@ export default function Home() {
               if (eventStatusFilter === "ended") return nowMs > closeMs;
               return true;
             });
+
+            if (loadingRegisteredEvents) {
+              return (
+                <div className={`p-6 rounded-2xl border text-center text-xs flex items-center justify-center gap-2 ${cardSurface} ${mutedText}`}>
+                  <Loader2 className="w-4 h-4 animate-spin text-purple-400" />
+                  <span>
+                    {lang === "tr"
+                      ? "Kayıtlı etkinliklerin kontrol ediliyor..."
+                      : "Checking your registered events..."}
+                  </span>
+                </div>
+              );
+            }
 
             if (visibleEvents.length === 0) {
               return (
@@ -944,80 +814,17 @@ export default function Home() {
 
             return (
               <div className="grid md:grid-cols-2 gap-4">
-                {visibleEvents.map((ev) => {
-                  const startMs = new Date(ev.event_date).getTime();
-                  const openMs = startMs - 15 * 60 * 1000;
-                  const closeMs = startMs + 2 * 60 * 60 * 1000;
-                  const isLive = nowMs >= openMs && nowMs <= closeMs;
-                  const isUpcoming = nowMs < openMs;
-                  const isRegistered = registeredEventIds.includes(ev.id);
-
-                  return (
-                    <div
-                      key={ev.id}
-                      className={`border rounded-2xl p-5 flex flex-col justify-between transition hover:border-purple-500/40 ${cardSurface}`}
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs text-purple-400 font-medium">
-                            {new Date(ev.event_date).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", {
-                              dateStyle: "medium",
-                              timeStyle: "short",
-                            })}
-                          </span>
-
-                          <div className="flex items-center gap-1.5">
-                            {isRegistered && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                                <BookmarkCheck className="w-3 h-3" />
-                                <span>{t.registeredBadge}</span>
-                              </span>
-                            )}
-
-                            {isLive ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400">
-                                {lang === "tr" ? "Yoklama Aktif" : "Open"}
-                              </span>
-                            ) : isUpcoming ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400">
-                                {lang === "tr" ? "Yaklaşan" : "Upcoming"}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/20 text-slate-400">
-                                {lang === "tr" ? "Tamamlandı" : "Ended"}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <Link href={`/events/${encodeURIComponent(ev.id)}`}>
-                          <h3 className="text-lg font-semibold mt-1.5 hover:text-purple-400 transition">
-                            {ev.title}
-                          </h3>
-                        </Link>
-                        <p className={`text-sm mt-2 line-clamp-2 ${mutedText}`}>{ev.description}</p>
-                      </div>
-
-                      <div className="mt-4 pt-3 border-t border-slate-700/20 flex items-center justify-between gap-2">
-                        <Link
-                          href={`/events/${encodeURIComponent(ev.id)}`}
-                          className={`text-xs font-semibold hover:text-purple-400 transition ${mutedText}`}
-                        >
-                          {lang === "tr" ? "Detayları Gör" : "View Details"}
-                        </Link>
-
-                        <Link
-                          href={`/claim?event=${encodeURIComponent(ev.id)}&name=${encodeURIComponent(ev.title)}`}
-                          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-purple-400 hover:text-purple-300"
-                        >
-                          <Award className="w-4 h-4" />
-                          <span>{t.joinEvent}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
+                {visibleEvents.map((ev) => (
+                  <EventCard
+                    key={ev.id}
+                    event={ev}
+                    nowMs={nowMs}
+                    isRegistered={registeredEventIds.includes(ev.id)}
+                    lang={lang}
+                    cardSurface={cardSurface}
+                    mutedText={mutedText}
+                  />
+                ))}
               </div>
             );
           })()}
@@ -1064,115 +871,20 @@ export default function Home() {
 
           {rewards.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {rewards.slice(0, 3).map((reward) => {
-                const requiresSpecificBadge = Boolean(reward.required_badge_key);
-                const hasSpecificBadge = requiresSpecificBadge ? Boolean(reward.has_required_badge) : true;
-                const isUnlocked = badgeCount >= reward.required_badges && hasSpecificBadge;
-                const missing = Math.max(0, reward.required_badges - badgeCount);
-                const progressPct = Math.min(100, Math.round((badgeCount / reward.required_badges) * 100));
-                const existingCoupon = myCoupons.find((c) => c.reward_id === reward.id);
-                const isUsed = existingCoupon?.status === "used" || Boolean(existingCoupon?.used_at);
-                const badgeInfo = reward.required_badge_key ? BADGE_LABELS[reward.required_badge_key] : null;
-                const specificBadgeLabel = badgeInfo
-                  ? lang === "tr"
-                    ? badgeInfo.trTitle
-                    : badgeInfo.enTitle
-                  : reward.required_badge_key;
-
-                return (
-                  <div
-                    key={reward.id}
-                    className={`rounded-2xl p-5 border flex flex-col justify-between transition ${cardSurface}`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <div className="p-2 rounded-lg bg-emerald-500/15 text-emerald-400">
-                          <Gift className="w-5 h-5" />
-                        </div>
-                        <span
-                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-full inline-flex items-center gap-1 ${
-                            isUnlocked || existingCoupon
-                              ? "bg-emerald-500/20 text-emerald-400"
-                              : isDark
-                              ? "bg-slate-800 text-slate-400"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {isUnlocked ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                          <span>
-                            {reward.required_badges} {t.badgeUnit}
-                            {isUnlocked && !existingCoupon ? ` • ${t.unlocked}` : ""}
-                          </span>
-                        </span>
-                      </div>
-
-                      {specificBadgeLabel && (
-                        <div className="mb-2">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                            <Award className="w-3 h-3" />
-                            <span>
-                              {t.specialReq}: {specificBadgeLabel}
-                            </span>
-                          </span>
-                        </div>
-                      )}
-
-                      <h3 className="text-base font-bold">{reward.title}</h3>
-                      {reward.description && (
-                        <p className={`text-xs mt-2 leading-relaxed ${mutedText}`}>{reward.description}</p>
-                      )}
-                    </div>
-
-                    <div className="mt-5 pt-4 border-t border-slate-700/20">
-                      {existingCoupon ? (
-                        <div className="p-2.5 border border-emerald-500/40 bg-emerald-500/10 rounded-lg text-center">
-                          <span
-                            className={`font-mono font-bold text-sm select-all ${
-                              isUsed ? "line-through opacity-50" : ""
-                            }`}
-                          >
-                            {existingCoupon.code}
-                          </span>
-                        </div>
-                      ) : isUnlocked ? (
-                        <button
-                          onClick={() => handleClaimCoupon(reward.id)}
-                          disabled={couponLoadingId === reward.id}
-                          className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold py-2.5 rounded-xl transition cursor-pointer inline-flex items-center justify-center gap-2"
-                        >
-                          {couponLoadingId === reward.id ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              <span>{t.creatingCoupon}</span>
-                            </>
-                          ) : (
-                            <span>{t.createCoupon}</span>
-                          )}
-                        </button>
-                      ) : (
-                        <div className="space-y-1.5">
-                          <div className={`flex justify-between text-[11px] ${mutedText}`}>
-                            <span>{t.progress}</span>
-                            <span>
-                              {badgeCount}/{reward.required_badges} ({missing} {t.moreNeeded})
-                            </span>
-                          </div>
-                          <div
-                            className={`w-full h-1.5 rounded-full overflow-hidden ${
-                              isDark ? "bg-slate-800" : "bg-slate-200"
-                            }`}
-                          >
-                            <div
-                              className="h-full bg-purple-500 rounded-full transition-all"
-                              style={{ width: `${progressPct}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              {rewards.slice(0, 3).map((reward) => (
+                <RewardCard
+                  key={reward.id}
+                  reward={reward}
+                  badgeCount={badgeCount}
+                  existingCoupon={myCoupons.find((c) => c.reward_id === reward.id)}
+                  isLoading={couponLoadingId === reward.id}
+                  isDark={isDark}
+                  lang={lang}
+                  cardSurface={cardSurface}
+                  mutedText={mutedText}
+                  onClaim={handleClaimCoupon}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -1200,28 +912,14 @@ export default function Home() {
                 key={item.key}
                 className={`border hover:border-purple-500/40 rounded-2xl p-4 flex flex-col items-center text-center transition ${cardSurface}`}
               >
-                {item.isCustom ? (
-                  <div
-                    className={`w-28 h-28 flex items-center justify-center mb-3 overflow-hidden ${
-                      isDark ? "" : "rounded-full bg-slate-900 p-2 shadow-md ring-2 ring-purple-200"
-                    }`}
-                  >
-                    <Image
-                      unoptimized
-                      width={112}
-                      height={112}
-                      src={
-                        item.uri.startsWith("ipfs://")
-                          ? `/api/badge-image?uri=${encodeURIComponent(item.uri)}`
-                          : item.uri
-                      }
-                      alt={item.title}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                ) : (
-                  <IpfsBadgeImage uri={item.uri} alt={item.title} isDark={isDark} />
-                )}
+                <BadgeImage
+                  uri={item.uri}
+                  alt={item.title}
+                  badgeKey={item.key}
+                  isDark={isDark}
+                  size="lg"
+                  className="mb-3"
+                />
                 <h3 className="font-semibold text-sm">{item.title}</h3>
                 <p className={`text-xs mt-1 ${mutedText}`}>{item.desc}</p>
               </div>

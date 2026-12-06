@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useWallet } from "@solana/wallet-adapter-react";
 import {
@@ -21,17 +21,11 @@ import {
   Pencil,
   X,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
+import BadgeImage from "../../components/BadgeImage";
 import { useAppSettings } from "../../context/AppSettingsContext";
+import { useAuth } from "../../context/AuthContext";
 import { useUniversities } from "../../hooks/useUniversities";
 import { useClubSocial } from "../../hooks/useClubSocial";
-
-interface UserProfile {
-  id: string;
-  wallet_address: string;
-  name?: string | null;
-  role?: string | null;
-}
 
 interface EarnedBadge {
   id: string;
@@ -64,16 +58,13 @@ interface CouponBalance {
 }
 
 export default function ProfilePage() {
-  const { publicKey, signMessage } = useWallet();
+  const { publicKey } = useWallet();
   const { lang, theme } = useAppSettings();
+  const { userProfile, setUserProfile, authChecked, authLoading, authError, signIn } = useAuth();
   const isDark = theme === "dark";
   const { universities } = useUniversities();
   const { loaded, profilePrefs, saveProfilePrefs, followedClubIds } = useClubSocial();
 
-  // Web3 Oturum & Cüzdan Verileri
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
   const [copiedWallet, setCopiedWallet] = useState(false);
 
   // Veritabanı Görünen Ad Düzenleme
@@ -86,7 +77,7 @@ export default function ProfilePage() {
   const [myCoupons, setMyCoupons] = useState<CouponItem[]>([]);
   const [rewardsMap, setRewardsMap] = useState<Record<string, string>>({});
   const [balance, setBalance] = useState<CouponBalance>({ available: 0, spent: 0, total: 0 });
-  const [loadingWeb3Data, setLoadingWeb3Data] = useState(true);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
 
   // Akademik & Kampüs Tercihleri
   const [name, setName] = useState("");
@@ -105,129 +96,88 @@ export default function ProfilePage() {
     setUniversityId(profilePrefs.universityId || "comu");
   }
 
-  const loadWeb3Profile = useCallback(async (response?: Response) => {
-    const connectedWallet = publicKey?.toBase58() ?? null;
-    setLoadingWeb3Data(true);
-
-    try {
-      // 1. Oturum kontrolü
-      const meRes = response ?? await fetch("/api/auth/me");
-      const meData = await meRes.json();
-      const validUser =
-        meData.success &&
-        meData.user &&
-        (!connectedWallet || meData.user.wallet_address === connectedWallet)
-          ? meData.user
-          : null;
-
-      setUserProfile(validUser);
-      if (validUser?.name) {
-        setDbNameInput(validUser.name);
-        if (!profilePrefs.name) setName(validUser.name);
-      }
-
-      // 2. Kazanılan rozetler
-      const targetWallet = connectedWallet || validUser?.wallet_address;
-      if (targetWallet) {
-        const badgesRes = await fetch(`/api/badges?wallet=${encodeURIComponent(targetWallet)}`);
-        const badgesData = await badgesRes.json();
-        if (badgesData.success && Array.isArray(badgesData.badges)) {
-          setMyBadges(badgesData.badges);
-          setBalance((prev) => ({
-            ...prev,
-            total: badgesData.badges.length,
-            available: Math.max(0, badgesData.badges.length - prev.spent),
-          }));
-        }
-      } else {
-        setMyBadges([]);
-      }
-
-      // 3. Öğrenci kuponları ve harcanabilir bakiye
-      if (validUser && (!validUser.role || validUser.role === "student")) {
-        const [couponsRes, rewardsRes] = await Promise.all([
-          fetch("/api/coupons"),
-          fetch("/api/rewards"),
-        ]);
-        const couponsData = await couponsRes.json();
-        const rewardsData = await rewardsRes.json();
-
-        if (rewardsData.success && Array.isArray(rewardsData.rewards)) {
-          const map: Record<string, string> = {};
-          rewardsData.rewards.forEach((r: RewardCampaign) => {
-            map[r.id] = r.title;
-          });
-          setRewardsMap(map);
-        }
-
-        if (couponsData.success) {
-          setMyCoupons(Array.isArray(couponsData.coupons) ? couponsData.coupons : []);
-          if (couponsData.balance) {
-            setBalance({
-              available: Number(couponsData.balance.available ?? 0),
-              spent: Number(couponsData.balance.spent ?? 0),
-              total: Number(couponsData.balance.total ?? 0),
-            });
-          }
-        }
-      } else {
-        setMyCoupons([]);
-      }
-    } catch {
-      // Sessiz geç
-    } finally {
-      setLoadingWeb3Data(false);
-    }
-  }, [publicKey, profilePrefs.name]);
+  const connectedWallet = publicKey?.toBase58() ?? null;
+  const validUser =
+    userProfile && (!connectedWallet || userProfile.wallet_address === connectedWallet)
+      ? userProfile
+      : null;
+  const profileLoadKey = `${connectedWallet ?? ""}|${validUser?.id ?? ""}|${validUser?.role ?? ""}`;
+  const loadingWeb3Data = !authChecked || loadedKey !== profileLoadKey;
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((response) => loadWeb3Profile(response))
-      .catch(() => setLoadingWeb3Data(false));
-  }, [loadWeb3Profile]);
+    if (!authChecked) return;
+    let active = true;
+
+    async function fetchProfileAssets() {
+      try {
+        if (validUser?.name) {
+          setDbNameInput(validUser.name);
+          if (!profilePrefs.name) setName(validUser.name);
+        }
+
+        // 1. Kazanılan rozetler
+        const targetWallet = connectedWallet || validUser?.wallet_address;
+        if (targetWallet) {
+          const badgesRes = await fetch(`/api/badges?wallet=${encodeURIComponent(targetWallet)}`);
+          const badgesData = await badgesRes.json();
+          if (active && badgesData.success && Array.isArray(badgesData.badges)) {
+            setMyBadges(badgesData.badges);
+            setBalance((prev) => ({
+              ...prev,
+              total: badgesData.badges.length,
+              available: Math.max(0, badgesData.badges.length - prev.spent),
+            }));
+          }
+        } else if (active) {
+          setMyBadges([]);
+        }
+
+        // 2. Öğrenci kuponları ve harcanabilir bakiye
+        if (validUser && (!validUser.role || validUser.role === "student")) {
+          const [couponsRes, rewardsRes] = await Promise.all([
+            fetch("/api/coupons"),
+            fetch("/api/rewards"),
+          ]);
+          const couponsData = await couponsRes.json();
+          const rewardsData = await rewardsRes.json();
+
+          if (!active) return;
+          if (rewardsData.success && Array.isArray(rewardsData.rewards)) {
+            const map: Record<string, string> = {};
+            rewardsData.rewards.forEach((r: RewardCampaign) => {
+              map[r.id] = r.title;
+            });
+            setRewardsMap(map);
+          }
+
+          if (couponsData.success) {
+            setMyCoupons(Array.isArray(couponsData.coupons) ? couponsData.coupons : []);
+            if (couponsData.balance) {
+              setBalance({
+                available: Number(couponsData.balance.available ?? 0),
+                spent: Number(couponsData.balance.spent ?? 0),
+                total: Number(couponsData.balance.total ?? 0),
+              });
+            }
+          }
+        } else if (active) {
+          setMyCoupons([]);
+        }
+      } catch {
+        // Sessiz geç
+      } finally {
+        if (active) setLoadedKey(profileLoadKey);
+      }
+    }
+
+    void fetchProfileAssets();
+    return () => {
+      active = false;
+    };
+  }, [authChecked, connectedWallet, validUser, profileLoadKey, profilePrefs.name]);
 
   const handleWalletSignIn = async () => {
-    if (!publicKey || !signMessage) {
-      setAuthError(
-        lang === "tr" ? "Cüzdan mesaj imzalamayı desteklemiyor." : "Wallet does not support signing."
-      );
-      return;
-    }
-
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      const walletAddress = publicKey.toBase58();
-      const nonceRes = await fetch("/api/auth/nonce", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wallet_address: walletAddress }),
-      });
-      const nonceData = await nonceRes.json();
-      if (!nonceRes.ok || !nonceData.success) throw new Error(nonceData.message || "Nonce hatası.");
-
-      const encodedMessage = new TextEncoder().encode(nonceData.message);
-      const signatureBytes = await signMessage(encodedMessage);
-
-      const loginRes = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wallet_address: walletAddress,
-          nonce: nonceData.nonce,
-          signature: Array.from(signatureBytes),
-        }),
-      });
-      const loginData = await loginRes.json();
-      if (!loginRes.ok || !loginData.success) throw new Error(loginData.message || "Giriş başarısız.");
-
-      setUserProfile(loginData.user);
-      await loadWeb3Profile();
-    } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : "Oturum açılamadı.");
-    } finally {
-      setAuthLoading(false);
-    }
+    await signIn();
   };
 
   const handleSaveDbName = async () => {
@@ -282,8 +232,6 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-transparent">
-      <Navbar userProfile={userProfile} />
-
       <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
         {/* Başlık */}
         <div>
@@ -457,13 +405,13 @@ export default function ProfilePage() {
                     isDark ? "bg-slate-950/70 border-slate-800" : "bg-slate-50 border-slate-200"
                   }`}
                 >
-                  <div className="w-24 h-24 rounded-full bg-slate-900 p-2 flex items-center justify-center mb-3 overflow-hidden">
-                    <img
-                      src={`/api/badge-image?uri=${encodeURIComponent(badge.image_url)}`}
-                      alt={badge.title}
-                      className="w-full h-full object-contain mix-blend-lighten"
-                    />
-                  </div>
+                  <BadgeImage
+                    uri={badge.image_url}
+                    alt={badge.title}
+                    size="md"
+                    alwaysCircle
+                    className="mb-3"
+                  />
                   <h3 className="font-bold text-xs line-clamp-1">{badge.title}</h3>
                   {badge.claimed_at && (
                     <p className={`text-[10px] mt-1 ${mutedText}`}>
@@ -566,10 +514,11 @@ export default function ProfilePage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-              <label className="block text-sm font-semibold mb-2">
+              <label htmlFor="profile-name" className="block text-sm font-semibold mb-2">
                 {lang === "tr" ? "Ad Soyad" : "Full Name"}
               </label>
               <input
+                id="profile-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -579,11 +528,12 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold mb-2 flex items-center gap-1.5">
+              <label htmlFor="profile-department" className="block text-sm font-semibold mb-2 flex items-center gap-1.5">
                 <BookOpen className="w-4 h-4 text-purple-400" />
                 <span>{lang === "tr" ? "Bölüm" : "Department"}</span>
               </label>
               <input
+                id="profile-department"
                 type="text"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
@@ -594,11 +544,12 @@ export default function ProfilePage() {
           </div>
 
           <div>
-            <label className="block text-sm font-semibold mb-2 flex items-center gap-1.5">
+            <label htmlFor="profile-university" className="block text-sm font-semibold mb-2 flex items-center gap-1.5">
               <Building2 className="w-4 h-4 text-purple-400" />
               <span>{lang === "tr" ? "Okuduğun Üniversite" : "Your University"}</span>
             </label>
             <select
+              id="profile-university"
               value={universityId}
               onChange={(e) => setUniversityId(e.target.value)}
               className={`w-full px-4 py-3 rounded-xl border outline-none transition cursor-pointer ${inputBg}`}
@@ -612,10 +563,11 @@ export default function ProfilePage() {
           </div>
 
           <div>
-            <label className="block text-sm font-semibold mb-2">
+            <label htmlFor="profile-bio" className="block text-sm font-semibold mb-2">
               {lang === "tr" ? "Kısa Biyografi" : "Short Bio"}
             </label>
             <textarea
+              id="profile-bio"
               rows={3}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
