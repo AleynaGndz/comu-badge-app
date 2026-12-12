@@ -12,6 +12,7 @@ import {
   Home,
   Building2,
   Users,
+  QrCode,
 } from "lucide-react";
 import type { BadgeFilter, Lang, SponsorFilter, ThemeMode } from "../context/AppSettingsContext";
 import type { UniversityItem } from "../lib/universities";
@@ -137,6 +138,15 @@ export default function NavbarDrawer({
 
           {/* DAR EKRAN GEZİNME MENÜSÜ */}
           <div className="lg:hidden mb-6 pb-5 border-b border-slate-700/30">
+            <button
+              type="button"
+              onClick={() => navigateAndClose("/scan")}
+              className="w-full mb-3 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-md shadow-purple-500/20 transition cursor-pointer"
+            >
+              <QrCode className="w-4 h-4" />
+              <span>{lang === "tr" ? "Etkinlik QR Kodunu Okut" : "Scan Event QR Code"}</span>
+            </button>
+
             <p className="text-[11px] font-bold uppercase tracking-wider opacity-50 mb-2.5 px-1">
               {t.navigationTitle}
             </p>

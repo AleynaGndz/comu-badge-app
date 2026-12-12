@@ -20,6 +20,7 @@ import BadgeImage from "../../../components/BadgeImage";
 import ConfirmModal from "../../../components/ConfirmModal";
 import { useAppSettings } from "../../../context/AppSettingsContext";
 import { useAuth } from "../../../context/AuthContext";
+import { useToast } from "../../../context/ToastContext";
 
 interface CatalogBadge {
   badge_key: string;
@@ -35,6 +36,7 @@ export default function AdminBadgesPage() {
   const { publicKey } = useWallet();
   const { lang, theme } = useAppSettings();
   const { userProfile, authLoading, authError, signIn } = useAuth();
+  const { showToast } = useToast();
   const isDark = theme === "dark";
 
   const [badges, setBadges] = useState<CatalogBadge[]>([]);
@@ -163,18 +165,16 @@ export default function AdminBadgesPage() {
       setBadgeTrDesc("");
       setBadgeEnDesc("");
       setBadgeImageUrl("");
-      setFormMsg({
-        type: "success",
-        text:
-          lang === "tr"
-            ? `"${finalKey}" rozeti veritabanına kaydedildi!`
-            : `Badge "${finalKey}" saved to database!`,
-      });
+      const okMsg =
+        lang === "tr"
+          ? `"${finalKey}" rozeti veritabanına kaydedildi!`
+          : `Badge "${finalKey}" saved to database!`;
+      setFormMsg({ type: "success", text: okMsg });
+      showToast(okMsg, "success");
     } catch (err: unknown) {
-      setFormMsg({
-        type: "error",
-        text: err instanceof Error ? err.message : "Bir hata oluştu.",
-      });
+      const errText = err instanceof Error ? err.message : "Bir hata oluştu.";
+      setFormMsg({ type: "error", text: errText });
+      showToast(errText, "error");
     } finally {
       setSavingBadge(false);
     }
@@ -270,15 +270,14 @@ export default function AdminBadgesPage() {
       }
 
       setBadges((prev) => prev.filter((item) => item.badge_key !== badgeKey));
-      setListMsg({
-        type: "success",
-        text: lang === "tr" ? `"${badgeKey}" rozeti silindi.` : `Badge "${badgeKey}" deleted.`,
-      });
+      const delMsg =
+        lang === "tr" ? `"${badgeKey}" rozeti silindi.` : `Badge "${badgeKey}" deleted.`;
+      setListMsg({ type: "success", text: delMsg });
+      showToast(delMsg, "success");
     } catch (err: unknown) {
-      setListMsg({
-        type: "error",
-        text: err instanceof Error ? err.message : "Silme işlemi başarısız.",
-      });
+      const errText = err instanceof Error ? err.message : "Silme işlemi başarısız.";
+      setListMsg({ type: "error", text: errText });
+      showToast(errText, "error");
     } finally {
       setDeletingKey(null);
     }

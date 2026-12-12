@@ -10,12 +10,15 @@ import { Html5Qrcode } from "html5-qrcode";
 import { startScannerSession } from "@/lib/qr-scanner";
 import badgesCatalog from "../../badges.json";
 import BadgeImage from "../../components/BadgeImage";
+import ClaimCelebration from "../../components/ClaimCelebration";
 import { useAppSettings } from "../../context/AppSettingsContext";
 import { useAuth } from "../../context/AuthContext";
 import { useNow } from "../../hooks/useNow";
 import {
   Award,
+  Check,
   CheckCircle2,
+  Copy,
   Loader2,
   ArrowLeft,
   ExternalLink,
@@ -105,6 +108,7 @@ function ClaimContent() {
   const [claimed, setClaimed] = useState(false);
   const [txSignature, setTxSignature] = useState<string | null>(null);
   const [assetId, setAssetId] = useState<string | null>(null);
+  const [copiedAssetId, setCopiedAssetId] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [canRetryFailed, setCanRetryFailed] = useState(false);
 
@@ -540,7 +544,9 @@ function ClaimContent() {
   const mutedText = isDark ? "text-slate-400" : "text-slate-600";
 
   return (
-    <main className={`max-w-md w-full border rounded-2xl p-8 text-center shadow-xl ${cardSurface}`}>
+    <main className={`relative overflow-hidden max-w-md w-full border rounded-2xl p-8 text-center shadow-xl ${cardSurface}`}>
+        {claimed && <ClaimCelebration />}
+
         <div className="text-left mb-6">
           <Link
             href="/"
@@ -553,14 +559,20 @@ function ClaimContent() {
 
         {/* Üst Rozet Alanı: QR okutulana kadar standart ikon, QR okutulduktan sonra ilgili etkinliğin gerçek rozeti */}
         {claimed && rawBadgeUri ? (
-          <BadgeImage
-            uri={rawBadgeUri}
-            alt={displayTitle}
-            badgeKey={eventBadgeKey}
-            size="lg"
-            alwaysCircle
-            className="mx-auto mb-4 border-2 border-emerald-400/70 shadow-lg shadow-emerald-500/20"
-          />
+          <div className="relative mx-auto mb-4 w-28 h-28 flex items-center justify-center claim-badge-pop">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full bg-gradient-to-tr from-emerald-400/40 via-purple-500/35 to-amber-300/35 blur-xl scale-125"
+            />
+            <BadgeImage
+              uri={rawBadgeUri}
+              alt={displayTitle}
+              badgeKey={eventBadgeKey}
+              size="lg"
+              alwaysCircle
+              className="relative border-2 border-emerald-400/80 shadow-lg shadow-emerald-500/25"
+            />
+          </div>
         ) : (
           <div className="w-16 h-16 bg-purple-500/20 text-purple-400 rounded-full flex items-center justify-center mx-auto mb-4 transition-all">
             <Award className="w-8 h-8" />
@@ -775,7 +787,39 @@ function ClaimContent() {
                 </div>
               )}
 
-              {assetId && <p className="text-[11px] font-mono text-emerald-400/90 break-all">Asset ID: {assetId}</p>}
+              {assetId && (
+                <div className={`p-2.5 rounded-lg border text-left space-y-1 ${subSurface}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">
+                      Asset ID
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(assetId).then(() => {
+                          setCopiedAssetId(true);
+                          setTimeout(() => setCopiedAssetId(false), 2000);
+                        }).catch(() => {});
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-[10px] font-semibold cursor-pointer"
+                    >
+                      {copiedAssetId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>
+                        {copiedAssetId
+                          ? lang === "tr"
+                            ? "Kopyalandı"
+                            : "Copied"
+                          : lang === "tr"
+                          ? "Kopyala"
+                          : "Copy"}
+                      </span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] font-mono text-emerald-400/90 break-all select-all">
+                    {assetId}
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

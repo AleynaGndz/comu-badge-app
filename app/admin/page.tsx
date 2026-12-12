@@ -17,10 +17,15 @@ import {
   Coins,
   RefreshCw,
   Award,
+  Maximize2,
+  Copy,
+  Check,
 } from "lucide-react";
 import ConfirmModal from "../../components/ConfirmModal";
+import LiveQrProjectorModal from "../../components/LiveQrProjectorModal";
 import { useAppSettings } from "../../context/AppSettingsContext";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { useNow } from "../../hooks/useNow";
 
 interface EventItem {
@@ -50,6 +55,7 @@ export default function AdminPage() {
   const { publicKey } = useWallet();
   const { lang, theme } = useAppSettings();
   const { userProfile, authLoading, authError, signIn } = useAuth();
+  const { showToast } = useToast();
   const isDark = theme === "dark";
 
   const now = useNow(15_000);
@@ -57,6 +63,8 @@ export default function AdminPage() {
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [badgeCatalog, setBadgeCatalog] = useState<CatalogBadge[]>([]);
   const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<EventItem | null>(null);
+  const [projectorOpen, setProjectorOpen] = useState(false);
+  const [copiedClaimUrl, setCopiedClaimUrl] = useState(false);
 
   // Etkinlik Rozet Düzenleme State'leri
   const [eventBadgeDrafts, setEventBadgeDrafts] = useState<Record<string, string>>({});
@@ -296,8 +304,14 @@ export default function AdminPage() {
         setClaimUrl("");
       }
       setListMessage({ type: "success", text: `"${ev.title}" etkinliği silindi.` });
+      showToast(
+        lang === "tr" ? `"${ev.title}" etkinliği silindi.` : `Deleted "${ev.title}".`,
+        "success"
+      );
     } catch (err: unknown) {
-      setListMessage({ type: "error", text: err instanceof Error ? err.message : "Etkinlik silinemedi." });
+      const msg = err instanceof Error ? err.message : "Etkinlik silinemedi.";
+      setListMessage({ type: "error", text: msg });
+      showToast(msg, "error");
     } finally {
       setDeletingEventId(null);
     }
@@ -338,8 +352,16 @@ export default function AdminPage() {
         type: "success",
         text: `"${created.title}" etkinliği oluşturuldu!`,
       });
+      showToast(
+        lang === "tr"
+          ? `"${created.title}" etkinliği oluşturuldu!`
+          : `Event "${created.title}" created!`,
+        "success"
+      );
     } catch (err: unknown) {
-      setCreateMessage({ type: "error", text: err instanceof Error ? err.message : "Bir hata oluştu." });
+      const msg = err instanceof Error ? err.message : "Bir hata oluştu.";
+      setCreateMessage({ type: "error", text: msg });
+      showToast(msg, "error");
     } finally {
       setCreatingEvent(false);
     }
@@ -467,21 +489,75 @@ export default function AdminPage() {
             {/* Canlı QR Ekranı */}
             {activeQrEvent && (
               <div className={`mb-8 border-2 border-purple-500/60 rounded-2xl p-6 shadow-2xl ${cardSurface}`}>
-                <div className="flex items-center justify-between gap-4 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div className="flex items-center gap-2 text-purple-400 font-bold">
                     <QrCode className="w-5 h-5" />
-                    <span>Canlı Katılım QR — {activeQrEvent.title}</span>
+                    <span>
+                      {lang === "tr" ? "Canlı Katılım QR" : "Live Check-in QR"} — {activeQrEvent.title}
+                    </span>
                   </div>
-                  <button
-                    onClick={() => {
-                      setActiveQrEvent(null);
-                      setClaimUrl("");
-                    }}
-                    className="inline-flex items-center gap-1 text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                    <span>{lang === "tr" ? "Kapat" : "Close"}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {claimUrl && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard
+                              .writeText(claimUrl)
+                              .then(() => {
+                                setCopiedClaimUrl(true);
+                                showToast(
+                                  lang === "tr"
+                                    ? "Canlı katılım linki kopyalandı!"
+                                    : "Live claim link copied!",
+                                  "success"
+                                );
+                                setTimeout(() => setCopiedClaimUrl(false), 2000);
+                              })
+                              .catch(() => {});
+                          }}
+                          className="inline-flex items-center gap-1 text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg cursor-pointer transition"
+                        >
+                          {copiedClaimUrl ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {copiedClaimUrl
+                              ? lang === "tr"
+                                ? "Kopyalandı"
+                                : "Copied"
+                              : lang === "tr"
+                              ? "Linki Kopyala"
+                              : "Copy Link"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setProjectorOpen(true)}
+                          className="inline-flex items-center gap-1 text-xs bg-purple-600 hover:bg-purple-500 text-white font-semibold px-3 py-1.5 rounded-lg cursor-pointer transition"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" />
+                          <span>{lang === "tr" ? "Projektör / Tam Ekran" : "Projector Fullscreen"}</span>
+                        </button>
+                      </>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProjectorOpen(false);
+                        setActiveQrEvent(null);
+                        setClaimUrl("");
+                      }}
+                      className="inline-flex items-center gap-1 text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg cursor-pointer transition"
+                    >
+                      <X className="w-4 h-4" />
+                      <span>{lang === "tr" ? "Kapat" : "Close"}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {loadingQr ? (
@@ -769,6 +845,15 @@ export default function AdminPage() {
           </>
         )}
       </main>
+
+      <LiveQrProjectorModal
+        open={projectorOpen && Boolean(activeQrEvent && claimUrl)}
+        eventTitle={activeQrEvent?.title || ""}
+        eventDate={activeQrEvent?.event_date}
+        claimUrl={claimUrl}
+        lang={lang}
+        onClose={() => setProjectorOpen(false)}
+      />
 
       <ConfirmModal
         open={Boolean(confirmDeleteEvent)}

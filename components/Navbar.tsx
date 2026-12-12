@@ -12,6 +12,7 @@ import {
   Globe,
   User,
   Menu,
+  QrCode,
 } from "lucide-react";
 import { useAppSettings } from "../context/AppSettingsContext";
 import { useAuth } from "../context/AuthContext";
@@ -506,8 +507,19 @@ export default function Navbar() {
             </div>
           </nav>
 
-          {/* Sağ: Dil Seçici + Tema + Cüzdan + Profil */}
+          {/* Sağ: QR Okut + Dil Seçici + Tema + Cüzdan + Profil */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Link
+              href="/scan"
+              onClick={closeAllMenus}
+              title={lang === "tr" ? "QR Okut" : "Scan QR"}
+              aria-label={lang === "tr" ? "Etkinlik QR kodunu okut" : "Scan event QR code"}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-purple-500/25 transition"
+            >
+              <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="hidden xl:inline">{lang === "tr" ? "QR Okut" : "Scan QR"}</span>
+            </Link>
+
             <button
               type="button"
               onClick={() => setLang(lang === "tr" ? "en" : "tr")}

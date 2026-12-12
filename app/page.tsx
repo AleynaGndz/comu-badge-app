@@ -17,16 +17,20 @@ import {
   AlertCircle,
   Filter,
   Users,
+  QrCode,
 } from "lucide-react";
 import badgesCatalog from "../badges.json";
+import BadgeDetailModal, { type BadgeDetailData } from "../components/BadgeDetailModal";
 import BadgeImage from "../components/BadgeImage";
 import EventCard, { type EventCardItem } from "../components/EventCard";
 import RewardCard, {
   type RewardCampaignItem,
   type StudentCouponItem,
 } from "../components/RewardCard";
+import { EventGridSkeleton, RewardGridSkeleton } from "../components/SkeletonCards";
 import { useAppSettings } from "../context/AppSettingsContext";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import { useNow } from "../hooks/useNow";
 import { resolveBadgeText } from "../lib/badge-labels";
 
@@ -43,6 +47,7 @@ interface BadgeItem {
   image_url?: string;
   claimed_at?: string;
   tx_signature?: string;
+  asset_id?: string | null;
 }
 
 type RewardCampaign = RewardCampaignItem;
@@ -75,10 +80,12 @@ export default function Home() {
     resetFilters,
   } = useAppSettings();
   const { userProfile, setUserProfile, authLoading, authError, signIn } = useAuth();
+  const { showToast } = useToast();
 
   const isDark = theme === "dark";
 
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [loadingEvents, setLoadingEvents] = useState(true);
   const nowMs = useNow(30_000);
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [catalogBadges, setCatalogBadges] = useState<CatalogBadgeItem[]>(() =>
@@ -89,6 +96,7 @@ export default function Home() {
   );
   const [myBadges, setMyBadges] = useState<BadgeItem[]>([]);
   const [rewards, setRewards] = useState<RewardCampaign[]>([]);
+  const [loadingRewards, setLoadingRewards] = useState(true);
   const [myCoupons, setMyCoupons] = useState<StudentCoupon[]>([]);
   const [serverBalance, setServerBalance] = useState<ServerBalance | null>(null);
   const [couponLoadingId, setCouponLoadingId] = useState<string | null>(null);
@@ -99,6 +107,7 @@ export default function Home() {
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [savingName, setSavingName] = useState(false);
+  const [selectedBadgeDetail, setSelectedBadgeDetail] = useState<BadgeDetailData | null>(null);
   const [eventSearch, setEventSearch] = useState("");
   const [eventStatusFilter, setEventStatusFilter] = useState<
     "active_upcoming" | "registered" | "live" | "upcoming" | "ended" | "all"
@@ -175,7 +184,8 @@ export default function Home() {
           setEvents(data.events);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingEvents(false));
 
     fetch("/api/clubs")
       .then((res) => res.json())
@@ -193,7 +203,8 @@ export default function Home() {
           setRewards(data.rewards);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingRewards(false));
 
     fetch("/api/badges/catalog")
       .then((res) => res.json())
@@ -351,6 +362,10 @@ export default function Home() {
       if (res.ok && data.success) {
         setUserProfile(data.user);
         setIsEditingName(false);
+        showToast(
+          lang === "tr" ? "Görünen adın güncellendi!" : "Display name updated!",
+          "success"
+        );
       }
     } finally {
       setSavingName(false);
@@ -385,8 +400,14 @@ export default function Home() {
           });
         }
       }
+      showToast(
+        lang === "tr" ? "Kupon kodun oluşturuldu!" : "Your coupon code is ready!",
+        "success"
+      );
     } catch (err: unknown) {
-      setCouponError(err instanceof Error ? err.message : "Error");
+      const msg = err instanceof Error ? err.message : "Error";
+      setCouponError(msg);
+      showToast(msg, "error");
     } finally {
       setCouponLoadingId(null);
     }
@@ -480,6 +501,13 @@ export default function Home() {
                   <Calendar className="w-4 h-4" />
                   <span>{t.exploreEventsBtn}</span>
                 </a>
+                <Link
+                  href="/scan"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold shadow-md shadow-emerald-500/20 transition"
+                >
+                  <QrCode className="w-4 h-4" />
+                  <span>{lang === "tr" ? "QR Okut" : "Scan QR"}</span>
+                </Link>
                 <Link
                   href="/clubs"
                   className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition ${
@@ -647,9 +675,19 @@ export default function Home() {
             {myBadges.length > 0 ? (
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 {myBadges.map((badge) => (
-                  <div
+                  <button
                     key={badge.id}
-                    className={`border rounded-2xl p-4 flex flex-col items-center text-center ${cardSurface}`}
+                    type="button"
+                    onClick={() =>
+                      setSelectedBadgeDetail({
+                        title: badge.title,
+                        image_url: badge.image_url,
+                        claimed_at: badge.claimed_at,
+                        tx_signature: badge.tx_signature,
+                        asset_id: badge.asset_id,
+                      })
+                    }
+                    className={`border hover:border-purple-500/50 hover:-translate-y-0.5 rounded-2xl p-4 flex flex-col items-center text-center transition cursor-pointer ${cardSurface}`}
                   >
                     <BadgeImage
                       uri={badge.image_url}
@@ -660,7 +698,10 @@ export default function Home() {
                     />
                     <h3 className="font-semibold text-sm">{badge.title}</h3>
                     <span className="text-[11px] text-emerald-500 mt-1">{t.verifiedCnft}</span>
-                  </div>
+                    <span className="text-[10px] text-purple-400/80 mt-1">
+                      {lang === "tr" ? "Detayları Gör" : "View Details"}
+                    </span>
+                  </button>
                 ))}
               </div>
             ) : (
@@ -768,6 +809,10 @@ export default function Home() {
               return true;
             });
 
+            if (loadingEvents) {
+              return <EventGridSkeleton count={4} isDark={isDark} />;
+            }
+
             if (loadingRegisteredEvents) {
               return (
                 <div className={`p-6 rounded-2xl border text-center text-xs flex items-center justify-center gap-2 ${cardSurface} ${mutedText}`}>
@@ -869,23 +914,27 @@ export default function Home() {
             </div>
           )}
 
-          {rewards.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {rewards.slice(0, 3).map((reward) => (
-                <RewardCard
-                  key={reward.id}
-                  reward={reward}
-                  badgeCount={badgeCount}
-                  existingCoupon={myCoupons.find((c) => c.reward_id === reward.id)}
-                  isLoading={couponLoadingId === reward.id}
-                  isDark={isDark}
-                  lang={lang}
-                  cardSurface={cardSurface}
-                  mutedText={mutedText}
-                  onClaim={handleClaimCoupon}
-                />
-              ))}
-            </div>
+          {loadingRewards ? (
+            <RewardGridSkeleton count={3} isDark={isDark} />
+          ) : (
+            rewards.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {rewards.slice(0, 3).map((reward) => (
+                  <RewardCard
+                    key={reward.id}
+                    reward={reward}
+                    badgeCount={badgeCount}
+                    existingCoupon={myCoupons.find((c) => c.reward_id === reward.id)}
+                    isLoading={couponLoadingId === reward.id}
+                    isDark={isDark}
+                    lang={lang}
+                    cardSurface={cardSurface}
+                    mutedText={mutedText}
+                    onClaim={handleClaimCoupon}
+                  />
+                ))}
+              </div>
+            )
           )}
         </div>
 
@@ -927,6 +976,13 @@ export default function Home() {
           </div>
         </div>
       </main>
+
+      <BadgeDetailModal
+        badge={selectedBadgeDetail}
+        onClose={() => setSelectedBadgeDetail(null)}
+        lang={lang}
+        isDark={isDark}
+      />
     </div>
   );
 }

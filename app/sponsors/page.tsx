@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import { useAppSettings } from "../../context/AppSettingsContext";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import CouponCodeBox from "../../components/CouponCodeBox";
+import { RewardGridSkeleton } from "../../components/SkeletonCards";
 
 interface RewardCampaign {
   id: string;
@@ -36,6 +39,7 @@ interface CouponItem {
 export default function SponsorsShowcasePage() {
   const { lang, theme, sponsorFilter, setSponsorFilter } = useAppSettings();
   const { userProfile, authChecked } = useAuth();
+  const { showToast } = useToast();
   const isDark = theme === "dark";
 
   const [rewards, setRewards] = useState<RewardCampaign[]>([]);
@@ -117,8 +121,14 @@ export default function SponsorsShowcasePage() {
         setMyCoupons(Array.isArray(refreshData.coupons) ? refreshData.coupons : []);
         setAvailableBalance(Number(refreshData.balance?.available ?? 0));
       }
+      showToast(
+        lang === "tr" ? "Kupon kodunuz başarıyla oluşturuldu!" : "Coupon code generated!",
+        "success"
+      );
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "Bir hata oluştu.");
+      const msg = err instanceof Error ? err.message : "Bir hata oluştu.";
+      setErrorMsg(msg);
+      showToast(msg, "error");
     } finally {
       setClaimingId(null);
     }
@@ -222,9 +232,7 @@ export default function SponsorsShowcasePage() {
 
         {/* Kampanya Kartları */}
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
-          </div>
+          <RewardGridSkeleton count={6} isDark={isDark} />
         ) : filteredRewards.length === 0 ? (
           <div className={`p-10 rounded-2xl border text-center ${cardSurface}`}>
             <Gift className="w-10 h-10 text-slate-500 mx-auto mb-3" />
@@ -285,8 +293,8 @@ export default function SponsorsShowcasePage() {
 
                   <div className="mt-5 pt-4 border-t border-slate-700/30">
                     {existingCoupon ? (
-                      <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40">
-                        <div className="flex items-center justify-between text-[11px] text-emerald-400 font-semibold mb-1">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-[11px] text-emerald-400 font-semibold">
                           <span className="flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             {existingCoupon.status === "used"
@@ -298,9 +306,13 @@ export default function SponsorsShowcasePage() {
                               : "Coupon Ready"}
                           </span>
                         </div>
-                        <p className="font-mono text-sm font-extrabold tracking-wider text-center py-1 select-all">
-                          {existingCoupon.code}
-                        </p>
+                        <CouponCodeBox
+                          code={existingCoupon.code}
+                          title={reward.title}
+                          isUsed={existingCoupon.status === "used"}
+                          lang={lang}
+                          isDark={isDark}
+                        />
                       </div>
                     ) : !userProfile ? (
                       <Link

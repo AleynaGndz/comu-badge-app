@@ -129,3 +129,54 @@ html.theme-switching *::after {
     margin-right: 6px !important;
   }
 }
+
+/* =========================================
+   ROZET KAZANMA KUTLAMA ANİMASYONU
+   ========================================= */
+@keyframes claim-confetti-burst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(1) rotate(var(--rot));
+  }
+}
+
+@keyframes claim-badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.claim-confetti-particle {
+  animation: claim-confetti-burst 1.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.claim-badge-pop {
+  animation: claim-badge-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claim-confetti-particle,
+  .claim-badge-pop {
+    animation: none !important;
+    opacity: 0;
+  }
+  .claim-badge-pop {
+    opacity: 1;
+  }
+}

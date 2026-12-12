@@ -21,9 +21,12 @@ import {
   Pencil,
   X,
 } from "lucide-react";
+import BadgeDetailModal, { type BadgeDetailData } from "../../components/BadgeDetailModal";
 import BadgeImage from "../../components/BadgeImage";
+import CouponCodeBox from "../../components/CouponCodeBox";
 import { useAppSettings } from "../../context/AppSettingsContext";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { useUniversities } from "../../hooks/useUniversities";
 import { useClubSocial } from "../../hooks/useClubSocial";
 
@@ -61,11 +64,13 @@ export default function ProfilePage() {
   const { publicKey } = useWallet();
   const { lang, theme } = useAppSettings();
   const { userProfile, setUserProfile, authChecked, authLoading, authError, signIn } = useAuth();
+  const { showToast } = useToast();
   const isDark = theme === "dark";
   const { universities } = useUniversities();
   const { loaded, profilePrefs, saveProfilePrefs, followedClubIds } = useClubSocial();
 
   const [copiedWallet, setCopiedWallet] = useState(false);
+  const [selectedBadge, setSelectedBadge] = useState<BadgeDetailData | null>(null);
 
   // Veritabanı Görünen Ad Düzenleme
   const [editingDbName, setEditingDbName] = useState(false);
@@ -200,6 +205,10 @@ export default function ProfilePage() {
           universityId,
         });
         setEditingDbName(false);
+        showToast(
+          lang === "tr" ? "Görünen ad güncellendi!" : "Display name updated!",
+          "success"
+        );
       }
     } finally {
       setSavingDbName(false);
@@ -207,8 +216,13 @@ export default function ProfilePage() {
   };
 
   const handleCopyAddress = (addr: string) => {
-    navigator.clipboard.writeText(addr);
+    navigator.clipboard.writeText(addr).catch(() => {});
     setCopiedWallet(true);
+    showToast(
+      lang === "tr" ? "Cüzdan adresi kopyalandı!" : "Wallet address copied!",
+      "info",
+      2500
+    );
     setTimeout(() => setCopiedWallet(false), 2000);
   };
 
@@ -216,6 +230,10 @@ export default function ProfilePage() {
     e.preventDefault();
     saveProfilePrefs({ name, department, bio, universityId });
     setSavedToast(true);
+    showToast(
+      lang === "tr" ? "Profil bilgilerin kaydedildi!" : "Profile details saved!",
+      "success"
+    );
     setTimeout(() => setSavedToast(false), 2500);
   };
 
@@ -399,9 +417,19 @@ export default function ProfilePage() {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
               {myBadges.map((badge) => (
-                <div
+                <button
                   key={badge.id}
-                  className={`p-4 rounded-xl border flex flex-col items-center text-center ${
+                  type="button"
+                  onClick={() =>
+                    setSelectedBadge({
+                      title: badge.title,
+                      image_url: badge.image_url,
+                      claimed_at: badge.claimed_at,
+                      tx_signature: badge.tx_signature,
+                      asset_id: badge.asset_id,
+                    })
+                  }
+                  className={`p-4 rounded-xl border hover:border-purple-500/50 hover:-translate-y-0.5 flex flex-col items-center text-center transition cursor-pointer ${
                     isDark ? "bg-slate-950/70 border-slate-800" : "bg-slate-50 border-slate-200"
                   }`}
                 >
@@ -418,18 +446,11 @@ export default function ProfilePage() {
                       {new Date(badge.claimed_at).toLocaleDateString(lang === "tr" ? "tr-TR" : "en-US")}
                     </p>
                   )}
-                  {badge.tx_signature && (
-                    <a
-                      href={`https://explorer.solana.com/tx/${badge.tx_signature}?cluster=devnet`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-purple-400 hover:underline"
-                    >
-                      <span>Explorer</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                  )}
-                </div>
+                  <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-purple-400">
+                    <span>{lang === "tr" ? "Detay & Explorer" : "Details & Explorer"}</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </span>
+                </button>
               ))}
             </div>
           )}
@@ -471,7 +492,7 @@ export default function ProfilePage() {
                           : "border-emerald-500/40 bg-emerald-500/5"
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[11px] mb-1.5">
+                      <div className="flex items-center justify-between text-[11px] mb-2">
                         <span className="font-semibold truncate pr-2">
                           {rewardsMap[cpn.reward_id] || (lang === "tr" ? "Sponsor Ödülü" : "Sponsor Reward")}
                         </span>
@@ -491,13 +512,16 @@ export default function ProfilePage() {
                             : "Active"}
                         </span>
                       </div>
-                      <p
-                        className={`font-mono text-base font-extrabold tracking-wider text-center py-2 rounded-lg bg-slate-950/60 select-all ${
-                          isUsed ? "line-through text-slate-500" : "text-emerald-300"
-                        }`}
-                      >
-                        {cpn.code}
-                      </p>
+                      <CouponCodeBox
+                        code={cpn.code}
+                        title={
+                          rewardsMap[cpn.reward_id] ||
+                          (lang === "tr" ? "Sponsor Ödülü" : "Sponsor Reward")
+                        }
+                        isUsed={isUsed}
+                        lang={lang}
+                        isDark={isDark}
+                      />
                     </div>
                   );
                 })}
@@ -627,6 +651,13 @@ export default function ProfilePage() {
           </div>
         )}
       </main>
+
+      <BadgeDetailModal
+        badge={selectedBadge}
+        onClose={() => setSelectedBadge(null)}
+        lang={lang}
+        isDark={isDark}
+      />
     </div>
   );
 }

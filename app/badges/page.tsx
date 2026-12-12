@@ -7,12 +7,13 @@ import {
   Award,
   CheckCircle2,
   ArrowLeft,
-  Loader2,
   Sparkles,
   ExternalLink,
   Calendar,
 } from "lucide-react";
+import BadgeDetailModal, { type BadgeDetailData } from "../../components/BadgeDetailModal";
 import BadgeImage from "../../components/BadgeImage";
+import { BadgeGridSkeleton } from "../../components/SkeletonCards";
 import { useAppSettings } from "../../context/AppSettingsContext";
 import { useAuth } from "../../context/AuthContext";
 import { useNow } from "../../hooks/useNow";
@@ -55,6 +56,7 @@ export default function BadgesCatalogPage() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const nowMs = useNow(30_000);
   const [loading, setLoading] = useState(true);
+  const [selectedBadge, setSelectedBadge] = useState<BadgeDetailData | null>(null);
 
   const activeFilter = badgeFilter || "all";
 
@@ -227,9 +229,7 @@ export default function BadgesCatalogPage() {
 
         {/* Rozet Grid'i */}
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="w-7 h-7 animate-spin text-purple-400" />
-          </div>
+          <BadgeGridSkeleton count={8} isDark={isDark} />
         ) : displayedCatalog.length === 0 ? (
           <div className={`p-10 rounded-2xl border text-center ${cardSurface}`}>
             <Award className="w-10 h-10 text-slate-500 mx-auto mb-3" />
@@ -301,16 +301,25 @@ export default function BadgesCatalogPage() {
                     </Link>
                   )}
 
-                  {earnedRecord?.tx_signature && (
-                    <a
-                      href={`https://explorer.solana.com/tx/${earnedRecord.tx_signature}?cluster=devnet`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold text-purple-400 hover:underline"
+                  {owned && earnedRecord && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedBadge({
+                          title,
+                          description: desc,
+                          image_url: item.metadata_uri,
+                          badge_key: item.badge_key,
+                          claimed_at: earnedRecord.claimed_at,
+                          tx_signature: earnedRecord.tx_signature,
+                          asset_id: earnedRecord.asset_id,
+                        })
+                      }
+                      className="mt-4 w-full py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                     >
-                      <span>Solana Explorer</span>
+                      <span>{lang === "tr" ? "Rozet Detayları & Explorer" : "Badge Details & Explorer"}</span>
                       <ExternalLink className="w-3 h-3" />
-                    </a>
+                    </button>
                   )}
                 </div>
               );
@@ -318,6 +327,13 @@ export default function BadgesCatalogPage() {
           </div>
         )}
       </main>
+
+      <BadgeDetailModal
+        badge={selectedBadge}
+        onClose={() => setSelectedBadge(null)}
+        lang={lang}
+        isDark={isDark}
+      />
     </div>
   );
 }

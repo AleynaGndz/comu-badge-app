@@ -3,6 +3,7 @@
 import { Award, Gift, Loader2, Lock, Unlock } from "lucide-react";
 import type { Lang } from "../context/AppSettingsContext";
 import { resolveBadgeText } from "../lib/badge-labels";
+import CouponCodeBox from "./CouponCodeBox";
 
 export interface RewardCampaignItem {
   id: string;
@@ -103,15 +104,13 @@ export default function RewardCard({
 
       <div className="mt-5 pt-4 border-t border-slate-700/20">
         {existingCoupon ? (
-          <div className="p-2.5 border border-emerald-500/40 bg-emerald-500/10 rounded-lg text-center">
-            <span
-              className={`font-mono font-bold text-sm select-all ${
-                isUsed ? "line-through opacity-50" : ""
-              }`}
-            >
-              {existingCoupon.code}
-            </span>
-          </div>
+          <CouponCodeBox
+            code={existingCoupon.code}
+            title={reward.title}
+            isUsed={isUsed}
+            lang={lang}
+            isDark={isDark}
+          />
         ) : isUnlocked ? (
           <button
             type="button"
